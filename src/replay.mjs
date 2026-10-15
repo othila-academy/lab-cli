@@ -3,13 +3,14 @@
 // .othila-lab/ et le paquet lab de l'arbre courant posés dessus, serveur en processus fils quand la formation en déclare un,
 // `lab check --json --no-report`, puis comparaison à la règle : tout échoue au départ sauf passesOnStart, tout passe sur la solution.
 // Le tag fige le code ; la définition du lab et la commande sont celles d'aujourd'hui.
-import { execFileSync, spawn } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { cpSync, mkdirSync, mkdtempSync, rmSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { HOME, formation, projectRoot } from './config.mjs';
 import { git } from './git.mjs';
+import { loadLab } from './labs.mjs';
 import { getJson, postJson } from './http.mjs';
 import { buildEvent } from './reporter.mjs';
 import { startServer } from './servers.mjs';
@@ -75,6 +76,33 @@ function runCheckJson({ dir, labId, url, stateDir }) {
   });
 }
 
+const OUTPUT_TAIL = 500;
+
+// Une commande du cours dans le worktree d'un état : null si elle réussit, sinon pourquoi, avec la fin de sa sortie
+// sur une seule ligne (elle finit dans une cellule du tableau du rapport).
+function runStateCommand(command, cwd) {
+  const env = { ...process.env };
+  delete env.OTHILA_LAB_ROOT; // comme pour lab check : la commande est celle du worktree
+  const res = spawnSync(command, { cwd, env, shell: true, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 * 1024 * 1024 });
+  if (res.status === 0) return null;
+  const why = res.error ? res.error.message : res.signal ? `signal ${res.signal}` : `code ${res.status}`;
+  const tail = `${res.stdout ?? ''}${res.stderr ?? ''}`.trim().slice(-OUTPUT_TAIL).replace(/\|/g, '¦').replace(/\s*\n\s*/g, ' ⏎ ');
+  return tail ? `${why} : ${tail}` : why;
+}
+
+// L'état hors du code (des bases, par exemple), remis à l'image du worktree : prepare du manifeste, puis les commandes
+// du lab pour cet état. Rend l'anomalie de la première commande en échec, ou null ; les suivantes ne sont pas jouées.
+export async function prepareState({ dir, f, labId, state, log = () => {} }) {
+  const lab = await loadLab(labId, f);
+  const commands = [...(f.prepare ? [['prepare', f.prepare]] : []), ...lab.replay[state].map((command) => ['replay', command])];
+  for (const [kind, command] of commands) {
+    log(`[rejeu] ${labId} · ${state} · ${kind} : ${command}`);
+    const problem = runStateCommand(command, dir);
+    if (problem) return `${labId}/${state}/${kind} : « ${command} » a échoué (${problem})`;
+  }
+  return null;
+}
+
 // start et solution : les tags des deux états du lab, donnés par la chaîne (chainOf).
 export async function replayLab(labId, { start, solution, repo = projectRoot(), keep = false, log = () => {} }) {
   const base = mkdtempSync(path.join(tmpdir(), `othila-rejeu-${labId}-`));
@@ -91,7 +119,14 @@ export async function replayLab(labId, { start, solution, repo = projectRoot(), 
       execFileSync('npm', ['ci', '--no-audit', '--no-fund'], { cwd: dir, stdio: 'pipe' });
       const installMs = Date.now() - started;
       overlay(repo, dir);
-      const script = formation(dir).server;
+      const f = formation(dir);
+      const failure = await prepareState({ dir, f, labId, state, log });
+      if (failure) {
+        // Sans l'état attendu, les checks ne diraient rien d'utile : l'état compte comme une anomalie.
+        states.push({ state, tag, results: [], problems: [failure], installMs });
+        continue;
+      }
+      const script = f.server;
       server = script ? await startServer({ cwd: dir, script }) : null; // une formation front n'a pas de serveur
       const results = await runCheckJson({ dir, labId, url: server?.url ?? null, stateDir: path.join(base, `${state}-othila-lab`) });
       states.push({ state, tag, results, problems: evaluate(state, results), installMs });
@@ -108,6 +143,10 @@ export async function replayLab(labId, { start, solution, repo = projectRoot(), 
 export function formatReport(report) {
   const lines = ['| Lab | État | Étape | ✓ | ✗ | Anomalies |', '|---|---|---|---|---|---|'];
   for (const s of report.states) {
+    if (s.results.length === 0) {
+      lines.push(`| ${report.lab} | ${s.state} | — | 0 | 0 | ${s.problems.join(' ; ') || 'aucune'} |`);
+      continue;
+    }
     for (const r of s.results) {
       const related = s.problems.filter((p) => p.startsWith(`${r.lab}/${r.step}/`));
       lines.push(`| ${report.lab} | ${s.state} | ${r.step} | ${r.passed.length} | ${r.failed.length} | ${related.length ? related.join(' ; ') : 'aucune'} |`);
