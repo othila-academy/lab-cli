@@ -90,7 +90,7 @@ function validate(raw, dir, root) {
     });
     return { title: seance.title.trim(), labs: [...seance.labs] };
   });
-  for (const key of ['server', ...Object.keys(DEFAULTS)]) {
+  for (const key of ['server', 'prepare', ...Object.keys(DEFAULTS)]) {
     if (raw[key] !== undefined && !isText(raw[key])) fail(key, 'texte non vide attendu');
   }
   if (raw.lab !== undefined && (typeof raw.lab !== 'string' || !VERSION.test(raw.lab))) fail('lab', 'version x.y.z attendue, par exemple 0.9.0');
@@ -106,6 +106,8 @@ function validate(raw, dir, root) {
     title: raw.title.trim(),
     seances,
     server: raw.server ?? null,
+    // La commande qui remet l'état hors du code (des bases, par exemple) à l'image d'un worktree de rejeu.
+    prepare: raw.prepare?.trim() ?? null,
     graphql: raw.graphql ?? DEFAULTS.graphql,
     endpoint: raw.endpoint ?? DEFAULTS.endpoint,
     lab: raw.lab ?? null,

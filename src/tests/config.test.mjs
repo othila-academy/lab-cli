@@ -40,6 +40,7 @@ test('formation.json : champs lus, défauts appliqués, clés inconnues ignorée
   assert.equal(f.server, null);
   assert.equal(f.client, null);
   assert.equal(f.lab, null);
+  assert.equal(f.prepare, null);
   assert.equal(f.graphql, 'http://localhost:4000/graphql');
   assert.equal(f.endpoint, DEFAULT_ENDPOINT);
   assert.equal(f.root, course.root);
@@ -235,4 +236,13 @@ test('version minimale : vérifiée avant la validation, pour un manifeste de fo
   course = makeCourse({ labs: { a: tinyLab() } });
   course.write({ id: 'x', title: 'T', seances: [], lab: '99.0.0', client: [{ dir: 'a' }, { dir: 'b' }] });
   assert.throws(() => formation(course.root), /ce cours demande @othila-academy\/lab 99\.0\.0 ou plus/);
+});
+
+test('formation.json : prepare lu et nettoyé, refusé s’il n’est pas un texte non vide', () => {
+  course = makeCourse({ labs: { a: tinyLab() }, manifest: { prepare: ' scripts/db rebuild ' } });
+  assert.equal(formation(course.root).prepare, 'scripts/db rebuild');
+  for (const prepare of ['', '  ', 3, ['scripts/db rebuild']]) {
+    course.write({ id: 'x', title: 'T', seances, prepare });
+    assert.throws(() => formation(course.root), /formation\.json : prepare : texte non vide attendu/);
+  }
 });
