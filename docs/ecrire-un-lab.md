@@ -204,6 +204,8 @@ rejeu : conforme
 
 Le rejeu vérifie d'abord la chaîne jusqu'au lab : chaque tag existe et chaque état est un ancêtre du suivant. Puis il crée deux worktrees temporaires, l'un sur le départ (ici la solution du lab précédent), l'autre sur `solution/interface-node`, fait `npm ci`, y pose les définitions et la commande `lab` de l'arbre courant, lance le serveur de chaque état sur un port libre et joue tous les checks. Une anomalie nomme le lab, l'étape et le check fautifs. `--keep` garde les worktrees pour les inspecter. Pour voir le résultat sur l'écran formateur, ajouter `--session SIM-REPLAY` avec `FORMATEUR_KEY`.
 
+Si le cours déclare `prepare` dans `formation.json`, ou si le lab exporte `replay`, ces commandes passent entre la pose des définitions et le serveur : voir [Un cours dont l'état vit hors du code](#un-cours-dont-létat-vit-hors-du-code).
+
 Sans `--lab`, `npx lab replay` rejoue toute la chaîne.
 
 ### 9. Relire le parcours de l'apprenant
@@ -390,6 +392,28 @@ export const checks = [
 - Après `complete`, une erreur ou une coupure, `next` rend `null` tout de suite ; `sub.closed` donne alors `{ code, reason }`.
 - Hors d'un check, `subscribe(url, query, options)` est exporté par `@othila-academy/lab` (adresse `ws://` explicite) ; il faut alors appeler `sub.close()`.
 
+## Un cours dont l'état vit hors du code
+
+Dans le cours GraphQL, l'état tient dans le code : relancer le serveur suffit. Dans un cours d'administration de bases de données, l'état vit aussi dans des volumes Docker. Le cours fournit une commande qui le reconstruit depuis le code, et le rejeu la lance dans chaque worktree.
+
+```json
+{ "prepare": "scripts/db rebuild" }
+```
+
+Un lab de panne ajoute les commandes de chaque état, jouées après `prepare` : la panne à injecter au départ, et sur la solution les scripts que l'apprenant a écrits.
+
+```js
+// .othila-lab/labs/sauvegarde/index.mjs
+export const replay = {
+  start: ['scripts/db incident sauvegarde'],
+  solution: ['project/ops/backup.sh', 'scripts/db incident sauvegarde', 'project/runbooks/sauvegarde.sh']
+};
+```
+
+- Ces commandes ne servent **qu'à `lab replay`**. L'apprenant fait ces gestes lui-même ; après `lab init` ou `lab catchup`, il lance la commande de préparation, que la fiche lui donne.
+- Elles tournent depuis la racine du worktree, dans un shell. Une commande en code non nul est une anomalie (`<lab>/<état>/prepare` ou `<lab>/<état>/replay`) qui cite la fin de sa sortie. Les checks de cet état ne sont alors pas joués.
+- Une préparation peut être destructrice : celle de dba-labs supprime les volumes de la machine qui rejoue. Rejouer sur sa machine de travail, c'est perdre son état local.
+
 ## Mettre à jour un lab
 
 ### Ce qui change, et ce qu'il faut refaire
@@ -469,6 +493,7 @@ Le retirer de `formation.json` et supprimer son dossier `.othila-lab/labs/<id>/`
 | `lab init` ou `lab catchup` refusent : arbre modifié | du travail non commité : le commiter ou le mettre de côté (`git stash`) |
 | `solution/x introuvable : le départ du lab y manque` (`lab catchup`) | le lab précédent n'a pas de solution publiée : prévenir le formateur |
 | `solution/x introuvable` (`lab replay`) | le commit de solution du lab x n'est pas tagué : `git tag solution/x <commit>` |
+| `<lab>/<état>/prepare : « … » a échoué` ou `…/replay : …` (`lab replay`) | une commande de préparation du cours a échoué dans le worktree de cet état ; la fin de sa sortie est citée. `npx lab replay --lab <lab> --keep` garde le worktree pour relancer la commande à la main |
 | `solution/x n'est pas un ancêtre de solution/y` | un tag est posé hors de `main`, ou la chaîne a été réécrite sans déplacer les tags suivants : voir [Changer le code d'un état](#changer-le-code-dun-état) |
 | `origin/main introuvable` (`lab update`) | le remote du cours n'est pas `origin`, ou sa branche n'est pas `main` : `git remote -v`, et le champ `reference` de `formation.json` |
 | « hors ligne : labs de la dernière référence récupérée » | `lab update` n'a pas joint le remote : les définitions viennent du dernier fetch ; relancer une fois en ligne |
