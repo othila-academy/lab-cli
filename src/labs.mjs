@@ -53,6 +53,27 @@ function sandboxOf(sandbox, index) {
   return sandbox;
 }
 
+// Les commandes que le rejeu joue après prepare, pour chaque état du lab : la panne à injecter au départ,
+// les scripts de l'apprenant sur la solution. Elles ne servent qu'à lab replay.
+const REPLAY_STATES = ['start', 'solution'];
+function replayOf(raw, index) {
+  const replay = { start: [], solution: [] };
+  if (raw === undefined) return replay;
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    throw new Error(`${index} : replay doit être un objet { start, solution }, chacun une liste de commandes`);
+  }
+  const unknown = Object.keys(raw).filter((key) => !REPLAY_STATES.includes(key));
+  if (unknown.length > 0) throw new Error(`${index} : replay : clé inconnue ${unknown.join(', ')} (start ou solution attendus)`);
+  for (const state of REPLAY_STATES) {
+    const commands = raw[state] ?? [];
+    if (!Array.isArray(commands) || commands.some((command) => !text(command))) {
+      throw new Error(`${index} : replay.${state} doit être une liste de commandes (textes non vides)`);
+    }
+    replay[state] = commands.map((command) => command.trim());
+  }
+  return replay;
+}
+
 export async function loadLab(id, f = formation()) {
   const builtIn = isBuiltin(id);
   if (builtIn && existsSync(path.join(f.labsDir, id))) throw new Error(reservedMessage(id));
@@ -76,6 +97,7 @@ export async function loadLab(id, f = formation()) {
     builtIn,
     sandbox: builtIn ? sandboxOf(mod.sandbox, index) : [],
     mine: builtIn ? null : mineOf(mod.mine, index, f.root),
+    replay: builtIn ? { start: [], solution: [] } : replayOf(mod.replay, index),
     seance: builtIn ? BUILTIN_SEANCE : listLabs(f).find((l) => l.id === id)?.seance ?? null,
     duration: text(mod.duration),
     summary: text(mod.summary),

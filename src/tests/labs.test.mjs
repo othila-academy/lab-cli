@@ -157,3 +157,29 @@ test('stepDigest : les fins de ligne Windows ne changent pas l empreinte ; un fi
   assert.equal(stepDigest(crlf), stepDigest(lf));
   assert.equal(stepDigest(lf), createHash('sha256').update(source).digest('hex'));
 });
+
+test('replay : listes vides par défaut, commandes lues et nettoyées', async () => {
+  await withCourse({ labs: { a: tinyLab() } }, async (f) => {
+    assert.deepEqual((await loadLab('a', f)).replay, { start: [], solution: [] });
+  });
+  await withCourse({ labs: { a: indexWith("export const replay = { solution: [' scripts/db incident x ', 'scripts/db up'] };") } }, async (f) => {
+    assert.deepEqual((await loadLab('a', f)).replay, { start: [], solution: ['scripts/db incident x', 'scripts/db up'] });
+  });
+});
+
+test('replay : refusé hors de { start, solution } de listes de commandes non vides', async () => {
+  const cases = [
+    ["export const replay = ['scripts/db up'];", /index\.mjs : replay doit être un objet \{ start, solution \}/],
+    ["export const replay = 'scripts/db up';", /index\.mjs : replay doit être un objet/],
+    ['export const replay = null;', /index\.mjs : replay doit être un objet/],
+    ['export const replay = { depart: [] };', /index\.mjs : replay : clé inconnue depart \(start ou solution attendus\)/],
+    ["export const replay = { start: 'scripts/db up' };", /index\.mjs : replay\.start doit être une liste de commandes/],
+    ["export const replay = { solution: [''] };", /index\.mjs : replay\.solution doit être une liste de commandes/],
+    ['export const replay = { solution: [3] };', /index\.mjs : replay\.solution doit être une liste de commandes/]
+  ];
+  for (const [line, error] of cases) {
+    await withCourse({ labs: { a: indexWith(line) } }, async (f) => {
+      await assert.rejects(loadLab('a', f), error);
+    });
+  }
+});
