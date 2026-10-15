@@ -119,3 +119,22 @@ test('une commande de replay en échec arrête les suivantes', async () => {
   assert.doesNotMatch(out, /replay : node step\.mjs jamais/);
   assert.match(out, /\| a \| start \| s \| 0 \| 1 \| aucune \|/);
 });
+
+test('une commande qui contient | garde une seule ligne de tableau par état', async () => {
+  setup({ manifest: { prepare: 'node step.mjs x | node fail.mjs' } });
+  const { code, out } = await replay();
+  assert.equal(code, 1);
+  const row = out.split('\n').find((line) => line.startsWith('| a | start |'));
+  assert.match(row, /« node step\.mjs x ¦ node fail\.mjs » a échoué \(code 3/);
+  assert.equal(row.split('|').length - 1, 7, row);
+});
+
+test('replay mal formé : refusé avant tout worktree, avec le chemin du lab dans le cours', async () => {
+  const git = setup({ manifest: { prepare: 'node prepare.mjs' }, index: 'export const replay = { depart: [] };\n' });
+  const { code, out, err } = await replay();
+  assert.equal(code, 3);
+  assert.match(err, /othila-cours-[^/\\]+[/\\]\.othila-lab[/\\]labs[/\\]a[/\\]index\.mjs : replay : clé inconnue depart/);
+  assert.doesNotMatch(err, /othila-rejeu-/);
+  assert.doesNotMatch(out, /worktree/);
+  assert.equal(git('worktree', 'list').split('\n').length, 1);
+});

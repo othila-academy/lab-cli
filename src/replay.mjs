@@ -92,19 +92,23 @@ function runStateCommand(command, cwd) {
 
 // L'état hors du code (des bases, par exemple), remis à l'image du worktree : prepare du manifeste, puis les commandes
 // du lab pour cet état. Rend l'anomalie de la première commande en échec, ou null ; les suivantes ne sont pas jouées.
-export async function prepareState({ dir, f, labId, state, log = () => {} }) {
-  const lab = await loadLab(labId, f);
-  const commands = [...(f.prepare ? [['prepare', f.prepare]] : []), ...lab.replay[state].map((command) => ['replay', command])];
+export function prepareState({ dir, prepare, lab, state, log = () => {} }) {
+  const commands = [...(prepare ? [['prepare', prepare]] : []), ...lab.replay[state].map((command) => ['replay', command])];
   for (const [kind, command] of commands) {
-    log(`[rejeu] ${labId} · ${state} · ${kind} : ${command}`);
+    log(`[rejeu] ${lab.id} · ${state} · ${kind} : ${command}`);
     const problem = runStateCommand(command, dir);
-    if (problem) return `${labId}/${state}/${kind} : « ${command} » a échoué (${problem})`;
+    // La commande aussi finit dans une cellule du tableau : un tube (|) n'y ouvre pas de colonne.
+    if (problem) return `${lab.id}/${state}/${kind} : « ${command.replace(/\|/g, '¦')} » a échoué (${problem})`;
   }
   return null;
 }
 
 // start et solution : les tags des deux états du lab, donnés par la chaîne (chainOf).
 export async function replayLab(labId, { start, solution, repo = projectRoot(), keep = false, log = () => {} }) {
+  // Les définitions de l'arbre courant, celles qu'overlay pose dans chaque worktree : un lab mal formé est refusé ici,
+  // avant tout worktree, avec le chemin de son fichier dans le cours.
+  const f = formation(repo);
+  const lab = await loadLab(labId, f);
   const base = mkdtempSync(path.join(tmpdir(), `othila-rejeu-${labId}-`));
   const tags = { start, solution };
   const states = [];
@@ -119,14 +123,13 @@ export async function replayLab(labId, { start, solution, repo = projectRoot(), 
       execFileSync('npm', ['ci', '--no-audit', '--no-fund'], { cwd: dir, stdio: 'pipe' });
       const installMs = Date.now() - started;
       overlay(repo, dir);
-      const f = formation(dir);
-      const failure = await prepareState({ dir, f, labId, state, log });
+      const failure = prepareState({ dir, prepare: f.prepare, lab, state, log });
       if (failure) {
         // Sans l'état attendu, les checks ne diraient rien d'utile : l'état compte comme une anomalie.
         states.push({ state, tag, results: [], problems: [failure], installMs });
         continue;
       }
-      const script = f.server;
+      const script = formation(dir).server;
       server = script ? await startServer({ cwd: dir, script }) : null; // une formation front n'a pas de serveur
       const results = await runCheckJson({ dir, labId, url: server?.url ?? null, stateDir: path.join(base, `${state}-othila-lab`) });
       states.push({ state, tag, results, problems: evaluate(state, results), installMs });
