@@ -87,6 +87,8 @@ Dans `package.json`, un raccourci : `"lab": "lab"`. L'apprenant lance alors `npm
 | `lab check <lab> [étape]` | prédiction au premier passage, puis checks | 0, 1 échec, 2 serveur injoignable |
 | `lab hint <lab> <étape> [--yes]` | indice suivant, trois niveaux ; son coût en points est annoncé et confirmé (`--yes` pour ne pas demander) | 0 |
 | `lab submit <lab> <étape>` | explication en deux phrases | 0, 3 texte vide |
+| `lab aide [lab étape] [message] [--annuler]` | prévient le formateur que tu es coincé, sur la dernière étape touchée ou celle que tu nommes ; la demande n'est visible que de lui et ne coûte aucun point. Relancée sans message, elle dit où en est ta demande ; `--annuler` la retire. Hors ligne, elle part au lancement suivant | 0, 1 serveur trop ancien, 3 pas de session ou message de plus de 280 caractères |
+| `lab avis [lab]` | note un lab de 1 à 5, avec un commentaire facultatif, fini ou non ; Entrée passe, et une nouvelle note remplace l'ancienne. Répond que les avis ne sont pas ouverts si le formateur ne les a pas activés pour la session | 0, 1 serveur trop ancien, 3 pas de session ou lab inconnu |
 | `lab show <lab> [étape]` | fiche du lab : contexte, objectifs, consigne de chaque étape, ce qui sera vérifié | 0, 3 lab inconnu |
 | `lab progress` | ton avancement et tes points sur cette machine, séance par séance : jamais lancé, en échec, vert, soumis, indices, points | 0 |
 | `lab update` | recopie `.othila-lab/` depuis la référence (`origin/main` par défaut) et le commite seul (`labs à jour (main@<sha>)`) : nouveaux labs, consignes à jour, labs retirés ; ton code, commité ou non, et `.othila-lab/local/` ne bougent pas. Hors ligne, prend la dernière référence récupérée et le dit. Annonce la commande `npm install` si le cours a changé de version du paquet | 0, 1 référence introuvable, 2 hors ligne sans référence locale |
@@ -106,6 +108,8 @@ Hors de tout cours, avant la formation : `npx @othila-academy/lab tutoriel` cré
 ## Le parcours d'une étape
 
 Une fois au début du cours : `git clone`, `npm install`, `npx lab join`, `npx lab init`, puis le tutoriel (`npx lab start prise-en-main`). Un apprenant qui a commencé sans session la rejoint plus tard avec `npx lab join` : ce qu'il a déjà fait sur ce poste (étapes vertes, en échec ou soumises, indices, prédictions, points) remonte alors sur l'écran du formateur. Les explications écrites et l'historique des essais ne remontent pas, la machine ne les garde pas. Ensuite, pour chaque lab : `npx lab start <lab>` pour la fiche, et pour chaque étape `lab check` jusqu'au vert, puis `lab submit` : c'est la soumission qui termine l'étape. Après un check tout vert, la commande affiche la soumission à faire ; après une soumission, l'étape suivante, ou à la fin du lab le commit à faire et le catalogue.
+
+Coincé sur une étape ? `npx lab aide` prévient le formateur, avec un message si tu veux (`npx lab aide "je ne comprends pas l'erreur"`). Après trois checks sans progrès, ou quand tous les indices sont révélés, la commande te le rappelle une fois. Quand le formateur a vu ta demande, la commande suivante te le dit. À la fin d'un lab, si le formateur a activé les avis, `lab submit` te demande une note sur 5 ; `npx lab avis` la donne à tout moment.
 
 Les labs s'enchaînent sur ton code : le lab suivant part de là où tu as fini le précédent. Quand le formateur publie de nouveaux labs, `npx lab update`. Si tu es trop loin du départ d'un lab (absence, projet bloqué), `npx lab catchup <lab>` te donne une branche sur son départ de référence ; ta branche reste là.
 
