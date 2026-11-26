@@ -35,7 +35,7 @@
 |---|---|---|
 | `schema` | string | exactement `othila-lab/1` |
 | `id` | string | UUID v4, unique par évènement, clé d'idempotence |
-| `type` | string | un des dix types de la section 4 |
+| `type` | string | un des onze types de la section 4 |
 | `session` | string | code de session, `^[A-Z0-9][A-Z0-9-]{2,31}$` |
 | `learner` | string | identifiant apprenant émis par le serveur, UUID |
 | `lab` | string ou null | slug `^[a-z0-9][a-z0-9-]{0,63}$`, selon le type (tableau ci-dessous) |
@@ -50,7 +50,7 @@
 |---|---|---|
 | `session.joined`, `env.checked`, `help.cancelled` | `null` | `null` |
 | `help.requested` | renseigné, ou `null` | renseigné si `lab` l'est, `null` sinon |
-| `feedback.submitted` | renseigné | `null` |
+| `feedback.submitted`, `lab.started` | renseigné | `null` |
 | les autres types | renseigné | renseigné |
 
 Un `lab` ou un `step` présent là où il doit être nul est rejeté en `lab_forbidden` ; absent là où il est attendu, en `lab_required`.
@@ -175,6 +175,14 @@ Quand : quand l'apprenant donne une note à un lab, à la fin du lab ou par `lab
 
 `lab` est obligatoire et `step` vaut `null` : l'avis porte sur le lab entier. L'étape atteinte par l'apprenant n'est pas envoyée, le serveur la dérive. Le serveur accepte un avis même si la session n'a pas activé les avis : c'est la commande `lab` qui s'abstient de demander.
 
+### 4.11 `lab.started` (0.16.0)
+
+Quand : à chaque `lab start <lab>`, lab intégré compris. `lab` est obligatoire, `step` vaut `null`.
+
+Payload : `{}`.
+
+C'est le départ d'un lab : sans lui, le temps passé sur un lab n'est pas mesurable. À lui seul il ne fait pas d'un lab un lab commencé (section 6) : il compte comme signe de vie, et ne change ni l'étape courante, ni le progrès, ni les points.
+
 ## 5. Validation et ordre
 
 - Le serveur enregistre dans l'ordre d'arrivée. La dérivation trie par `effectiveAt = min(at, receivedAt)`, puis par `receivedAt`. Un `at` dans le futur est ainsi ramené à l'heure de réception, pas rejeté.
@@ -200,7 +208,7 @@ Cette section décrit ce que le serveur calcule à partir des évènements. Elle
 
 **Blocage.** Une étape ni `vert` ni `soumis` est bloquée si l'un des deux seuils est atteint : nombre d'indices révélés sur l'étape ≥ `hintLevelForBlocked` (défaut 2), ou `now − lastProgressAt ≥ minutesWithoutProgress` (défaut 10), `lastProgressAt` étant le dernier progrès ou, à défaut, le premier évènement de l'étape. `blockedSince` est le plus ancien des deux déclencheurs. L'écran trie par `now − blockedSince` décroissant.
 
-**Étape courante.** Celle du dernier évènement de l'apprenant portant un `lab`.
+**Étape courante.** Celle du dernier évènement de l'apprenant portant un `lab` et une étape.
 
 **Dernier signe de vie.** `lastSeenAt` est le plus grand `effectiveAt` de l'apprenant ; « silencieux depuis » vaut `now − lastSeenAt`.
 
@@ -218,6 +226,10 @@ Cette section décrit ce que le serveur calcule à partir des évènements. Elle
 
 **Avis (0.14.0).** Par apprenant et par lab, le dernier `feedback.submitted` fait foi. Un apprenant a une **activité** sur une étape quand il y a lancé un check, révélé un indice, donné une prédiction ou soumis une explication, ou quand l'étape lui a été rattrapée. Un lab est **commencé** quand l'une de ses étapes a une activité, **fini** quand toutes ses étapes sont soumises ou acquises. Pour chaque avis le serveur dérive, à l'instant de l'avis, si le lab est fini et, sinon, la dernière étape du lab, dans l'ordre du catalogue, où l'apprenant a une activité.
 
+**Temps actif (0.16.0).** Les délais et les durées se comptent en temps actif : le temps écoulé, moins les pauses qui le recouvrent. Une pause est déclarée par le formateur sur le tableau, ou implicite : un silence de toute la session d'au moins 3 heures (aucun signe de présence d'aucun apprenant) est la nuit entre deux journées. Un **évènement de travail** porte du temps : `check.completed`, `hint.revealed`, `prediction.submitted`, `answer.submitted`, `lab.started`, et `help.requested` quand il porte une étape. Les autres sont **transparents** pour les mesures. Un **signe de présence** est tout évènement d'un apprenant. « Sans progrès depuis N minutes » et « silencieux depuis N minutes » se comptent en temps actif ; le blocage par niveau d'indice n'en dépend pas, et l'ancienneté d'une demande d'aide continue de courir pendant une pause.
+
+**Catalogue (0.16.0).** Un lab du catalogue peut porter `duration`, sa durée prévue en minutes (1 à 600), et une étape `hints`, son nombre d'indices (0 à 3). Les deux sont optionnels.
+
 **Points (0.6.0).** Une étape est acquise à la première `answer.submitted` dont le dernier `check.completed` précédent n'a aucun échec ; ses points valent la valeur de l'étape au catalogue (100 par défaut) diminuée de 10, 25 ou 50 % selon le plus haut `hint.revealed.level` antérieur, arrondis à l'entier inférieur. Règle et exemples : [`points/regle.md`](../points/regle.md), [`points/exemples.json`](../points/exemples.json). Aucun changement normatif.
 
 ## 7. Évolution
@@ -229,6 +241,7 @@ Cette section décrit ce que le serveur calcule à partir des évènements. Elle
 
 ## 8. Historique
 
+- **26 novembre 2026, version 0.16.0 du paquet.** Section 4.11 : nouveau type `lab.started`, envoyé par `lab start` ; section 6 : l'étape courante est celle du dernier évènement portant un lab et une étape, le temps actif, et les champs optionnels `duration` et `hints` du catalogue. Un serveur antérieur rejette `lab.started` en `unknown_type` sans fausser le tableau, la version reste `othila-lab/1`.
 - **26 novembre 2026, version 0.14.0 du paquet.** Sections 4.8 à 4.10 : trois types, `help.requested`, `help.cancelled` et `feedback.submitted` ; section 3 : la règle de `lab` et `step` par type ; section 2 : le champ optionnel `learner` de la réponse ; section 6 : la demande d'aide et les avis. Un serveur antérieur rejette ces types en `unknown_type` sans fausser le tableau, la version reste donc `othila-lab/1` (section 7).
 - **28 octobre 2026, version 0.13.0 du paquet.** Section 4.7 : nouveau type `step.restored`, envoyé au `lab join` ; section 1 : son exception au principe 1 ; section 6 : l'étape rattrapée. Un serveur antérieur le rejette en `unknown_type` sans fausser le tableau, la version reste donc `othila-lab/1` (section 7).
 - **10 octobre 2026.** Le contrat et ses exemples rejoignent le dépôt public `othila-academy/lab-cli` et sont publiés dans le paquet `@othila-academy/lab` (0.7.0). Aucun changement de format ; la version reste `othila-lab/1`.
