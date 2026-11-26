@@ -89,6 +89,9 @@ export function applyLearner(voice, learner) {
     return [];
   }
   const help = learner.help;
+  // Une demande que le serveur connaît et pas ce poste (demande faite depuis un autre poste, ou état local perdu) :
+  // on l'adopte, pour ne pas la doubler ni proposer lab aide par-dessus.
+  if (!voice.help && help?.requestedAt) voice.help = { requestedAt: help.requestedAt, lab: null, step: null, ackShownAt: null };
   if (voice.help && help?.state === 'acknowledged' && help.acknowledgedAt && voice.help.ackShownAt !== help.acknowledgedAt) {
     voice.help.ackShownAt = help.acknowledgedAt;
     return [`● Le formateur a vu ta demande d'aide (${hhmm(help.acknowledgedAt)}).`];

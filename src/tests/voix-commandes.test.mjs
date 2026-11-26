@@ -8,6 +8,7 @@ import { main } from '../cli.mjs';
 import { loadVoice, saveVoice } from '../voice.mjs';
 import { startFakeEndpoint } from '../test-helpers/fake-endpoint.mjs';
 import { startFakeGraphql } from '../test-helpers/fake-graphql.mjs';
+import { makeCourse } from '../test-helpers/course.mjs';
 import { captureIo } from '../test-helpers/io.mjs';
 import { tempLabDir, writeTestSession } from '../test-helpers/tmp.mjs';
 
@@ -120,5 +121,26 @@ test('join enregistre feedbackEnabled reçu dans la réponse de jonction', async
     process.chdir(cwd);
     process.env.OTHILA_LAB_ROOT = root;
     rmSync(project, { recursive: true, force: true });
+  }
+});
+
+// lab check <lab> lance toutes les étapes : seule l'étape touchée (la première en échec) compte pour la suggestion.
+test('lab check <lab> répété sur un lab de trois étapes : une seule suggestion tant que l apprenant reste sur la première', async () => {
+  const failing = "export const checks = [{ id: 'k', label: 'k', run: async () => { throw new Error('non'); } }];\n";
+  const course = makeCourse({ labs: { trio: { 'index.mjs': "export const title = 'Trio';\nexport const steps = ['a', 'b', 'c'];\n", 'a.mjs': failing, 'b.mjs': failing, 'c.mjs': failing } } });
+  const root = process.env.OTHILA_LAB_ROOT;
+  process.env.OTHILA_LAB_ROOT = course.root;
+  try {
+    const suggested = [];
+    for (let i = 0; i < 6; i += 1) {
+      const io = captureIo();
+      await main(['check', 'trio'], io);
+      suggested.push(io.lines.includes(SUGGESTION));
+    }
+    assert.deepEqual(suggested, [false, false, true, false, false, false]);
+    assert.deepEqual(loadVoice(SESSION).stagnation['trio/b'], undefined);
+  } finally {
+    process.env.OTHILA_LAB_ROOT = root;
+    course.cleanup();
   }
 });

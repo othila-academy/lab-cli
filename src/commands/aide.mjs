@@ -52,22 +52,26 @@ export async function run({ positionals, flags, io }) {
     return 3;
   }
 
-  // Relancée sans message alors qu'une demande est ouverte : on ne la double pas, on dit où elle en est.
-  if (!message && !named && voice.help) {
-    const asked = hhmm(voice.help.requestedAt);
-    const answer = await fetchLearner(config);
-    if (!answer.ok) {
-      io.out(`Ta demande de ${asked} est enregistrée. Le serveur ne répond pas : son état est inconnu.`);
+  // Sans message : si une demande est déjà ouverte, on ne la double pas, on dit où elle en est. On demande au
+  // serveur, après avoir vidé la boîte d'envoi (une demande faite hors ligne y attend peut-être encore) : il
+  // connaît aussi une demande faite depuis un autre poste.
+  if (!message && !named) {
+    const flushed = await reporter.flush();
+    const answer = flushed.learner ? { ok: true, learner: flushed.learner } : await fetchLearner(config);
+    if (!answer.ok && voice.help) {
+      io.out(`Ta demande de ${hhmm(voice.help.requestedAt)} est enregistrée. Le serveur ne répond pas : son état est inconnu.`);
       return 0;
     }
-    applyLearner(voice, answer.learner);
-    saveVoice(config.session, voice);
-    if (voice.help) {
-      const help = answer.learner.help;
-      io.out(help.state === 'acknowledged' ? `Le formateur a vu ta demande d'aide (${hhmm(help.acknowledgedAt)}).` : `Ta demande de ${asked} est toujours en attente.`);
-      return 0;
+    if (answer.ok) {
+      applyLearner(voice, answer.learner);
+      saveVoice(config.session, voice);
+      if (voice.help) {
+        const help = answer.learner.help;
+        io.out(help.state === 'acknowledged' ? `Le formateur a vu ta demande d'aide (${hhmm(help.acknowledgedAt)}).` : `Ta demande de ${hhmm(voice.help.requestedAt)} est toujours en attente.`);
+        return 0;
+      }
     }
-    // Le serveur l'a fermée entre-temps (étape passée au vert, ou résolue) : celle-ci est une nouvelle demande.
+    // Aucune demande ouverte (ou le serveur l'a fermée entre-temps : étape au vert, résolue) : c'en est une nouvelle.
   }
 
   let target = named ? { lab: positionals[0], step: positionals[1] } : null;

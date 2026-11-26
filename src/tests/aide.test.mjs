@@ -15,8 +15,18 @@ let endpoint;
 let tmp;
 let learner; // ce que le faux serveur répond
 let rejection; // motif de rejet de tous les évènements, ou null
+// Par défaut, le faux serveur tient l'état de la demande comme le vrai : ouverte au premier help.requested,
+// fermée à help.cancelled.
+let serverHelp;
+const live = (events) => {
+  for (const e of events) {
+    if (e.type === 'help.requested') serverHelp ??= pending(e.at);
+    if (e.type === 'help.cancelled') serverHelp = null;
+  }
+  return { feedbackEnabled: false, help: serverHelp };
+};
 before(async () => {
-  endpoint = await startFakeEndpoint({ learner: () => learner, reject: () => rejection });
+  endpoint = await startFakeEndpoint({ learner: (events) => (typeof learner === 'function' ? learner(events) : learner), reject: () => rejection });
   process.env.OTHILA_LAB_ROOT = fileURLToPath(new URL('../fixtures/cours/', import.meta.url));
 });
 after(async () => {
@@ -27,7 +37,8 @@ beforeEach(() => {
   tmp = tempLabDir();
   writeTestSession(tmp.dir, endpoint.url);
   endpoint.batches.length = 0;
-  learner = { feedbackEnabled: false, help: pending() };
+  serverHelp = null;
+  learner = live;
   rejection = null;
 });
 afterEach(() => tmp.cleanup());
@@ -181,4 +192,26 @@ test('sans session : code 3 ; message de 281 caractères : code 3, rien envoyé'
   } finally {
     other.cleanup();
   }
+});
+
+// Revue finale : lab aide sans message ne doit jamais doubler une demande que le serveur connaît déjà.
+test('second poste : la demande ouverte côté serveur est adoptée, lab aide sans message n émet rien et donne l état', async () => {
+  learner = { feedbackEnabled: false, help: pending('2026-11-26T13:32:00.000Z') };
+  const io = captureIo();
+  assert.equal(await main(['aide'], io), 0);
+  assert.equal(sent('help.requested').length, 0);
+  assert.match(io.lines[0], /^Ta demande de \d{2}:\d{2} est toujours en attente\.$/);
+  assert.equal(loadVoice(SESSION).help.requestedAt, '2026-11-26T13:32:00.000Z');
+});
+
+test('demande faite hors ligne, puis lab aide sans message une fois le réseau revenu : elle part telle quelle, sans seconde demande', async () => {
+  learner = (events) => ({ feedbackEnabled: false, help: events.some((e) => e.type === 'help.requested') ? pending() : null });
+  writeTestSession(tmp.dir, OFFLINE);
+  await main(['aide', 'je ne comprends pas X'], captureIo());
+  writeTestSession(tmp.dir, endpoint.url);
+  const io = captureIo();
+  assert.equal(await main(['aide'], io), 0);
+  assert.equal(sent('help.requested').length, 1);
+  assert.deepEqual(sent('help.requested')[0].payload, { text: 'je ne comprends pas X' });
+  assert.match(io.lines[0], /^Ta demande de \d{2}:\d{2} est toujours en attente\.$/);
 });

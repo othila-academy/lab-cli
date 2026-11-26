@@ -136,12 +136,14 @@ export async function run({ positionals: [labId, stepId], flags, io }) {
       saveState(state);
     }
     if (voice && !fault) {
-      const streak = noteCheck(voice, key, outcome.passed.length);
       lastRun = { lab: lab.id, step: step.id };
-      if (outcome.failed.length > 0) {
-        firstFailed ??= lastRun;
-        // Une seule suggestion par lancement, une seule par étape, jamais tant qu'une demande est ouverte.
-        if (!suggest && shouldSuggest(voice, key, { streak, hintsRevealed: state.hints[key] ?? 0, hintsTotal: step.hints.length })) {
+      // Seule l'étape touchée compte : la première en échec du lancement. lab check <lab> lance aussi les étapes
+      // pas encore commencées ; les compter ferait revenir la suggestion à chaque check, une étape après l'autre.
+      if (outcome.failed.length > 0 && !firstFailed) {
+        firstFailed = lastRun;
+        const streak = noteCheck(voice, key, outcome.passed.length);
+        // Une seule suggestion par étape, jamais tant qu'une demande est ouverte.
+        if (shouldSuggest(voice, key, { streak, hintsRevealed: state.hints[key] ?? 0, hintsTotal: step.hints.length })) {
           voice.suggested[key] = true;
           suggest = true;
         }

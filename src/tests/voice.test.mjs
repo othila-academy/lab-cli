@@ -101,9 +101,14 @@ test('applyLearner : en attente, rien à afficher ; help nul ferme la demande lo
   assert.equal(voice.feedbackEnabled, false);
 });
 
-test('applyLearner : une prise en charge sans demande locale (autre poste) ne dit rien', () => {
+test('applyLearner : une demande connue du serveur et pas de ce poste (autre poste) est adoptée', () => {
   const voice = loadVoice('S');
-  assert.deepEqual(applyLearner(voice, { feedbackEnabled: true, help: { state: 'acknowledged', requestedAt: 'x', acknowledgedAt: '2026-11-26T13:35:00.000Z' } }), []);
+  const requestedAt = '2026-11-26T13:32:00.000Z';
+  assert.deepEqual(applyLearner(voice, { feedbackEnabled: true, help: { state: 'pending', requestedAt, acknowledgedAt: null } }), []);
+  assert.deepEqual(voice.help, { requestedAt, lab: null, step: null, ackShownAt: null });
+  assert.equal(shouldSuggest(voice, 'demo/one', { streak: 3, hintsRevealed: 0, hintsTotal: 3 }), false);
+  const seen = applyLearner(voice, { feedbackEnabled: true, help: { state: 'acknowledged', requestedAt, acknowledgedAt: '2026-11-26T13:35:00.000Z' } });
+  assert.equal(seen.length, 1);
 });
 
 test('hhmm : heure locale sur deux chiffres', () => {
