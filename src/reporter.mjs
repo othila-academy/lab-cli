@@ -69,10 +69,12 @@ export function createReporter({ config = loadSession(), dir = localDir(), enabl
     },
 
     async flush({ timeoutMs = 3000 } = {}) {
-      if (!active) return { sent: 0, rejected: 0, pending: 0, offline: false };
+      if (!active) return { sent: 0, rejected: 0, pending: 0, offline: false, learner: null };
       let pending = readOutbox(outbox, rejectedFile);
       let sent = 0;
       let rejected = 0;
+      // Le retour du serveur vers le terminal (contrat, section 2) : celui de la dernière réponse 200.
+      let learner = null;
       while (pending.length > 0) {
         const batch = pending.slice(0, BATCH);
         let res;
@@ -80,12 +82,13 @@ export function createReporter({ config = loadSession(), dir = localDir(), enabl
           res = await postJson(`${config.endpoint}/api/events`, batch, { headers: { authorization: `Bearer ${config.token}` }, timeoutMs });
         } catch (error) {
           writeLines(outbox, pending);
-          return { sent, rejected, pending: pending.length, offline: true, reason: error.message };
+          return { sent, rejected, pending: pending.length, offline: true, reason: error.message, learner: null };
         }
         if (res.status !== 200 || !res.json) {
           writeLines(outbox, pending);
-          return { sent, rejected, pending: pending.length, offline: true, reason: `HTTP ${res.status}` };
+          return { sent, rejected, pending: pending.length, offline: true, reason: `HTTP ${res.status}`, learner: null };
         }
+        learner = res.json.learner ?? null;
         const accepted = new Set(res.json.accepted ?? []);
         const reasons = new Map((res.json.rejected ?? []).map((r) => [r.id, r.reason]));
         const done = new Set();
@@ -103,11 +106,11 @@ export function createReporter({ config = loadSession(), dir = localDir(), enabl
         if (done.size === 0) {
           // Réponse 200 sans aucun id connu : on garde tout plutôt que de boucler.
           writeLines(outbox, pending);
-          return { sent, rejected, pending: pending.length, offline: true, reason: 'réponse sans id reconnu' };
+          return { sent, rejected, pending: pending.length, offline: true, reason: 'réponse sans id reconnu', learner: null };
         }
       }
       writeLines(outbox, []);
-      return { sent, rejected, pending: 0, offline: false };
+      return { sent, rejected, pending: 0, offline: false, learner };
     }
   };
 }

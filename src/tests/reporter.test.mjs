@@ -52,7 +52,7 @@ test("record écrit dans outbox.jsonl ; flush envoie, vide l'outbox et porte le 
   reporter.record('answer.submitted', { lab: 'n1', step: 'observe', payload: { text: 'parce que' } });
   assert.equal(lines(path.join(tmp.dir, 'outbox.jsonl')).length, 2);
   const flush = await reporter.flush();
-  assert.deepEqual(flush, { sent: 2, rejected: 0, pending: 0, offline: false });
+  assert.deepEqual(flush, { sent: 2, rejected: 0, pending: 0, offline: false, learner: null });
   assert.equal(lines(path.join(tmp.dir, 'outbox.jsonl')).length, 0);
   assert.equal(endpoint.batches[0].authorization, 'Bearer jeton-de-test');
   assert.equal(endpoint.batches[0].events.length, 2);
@@ -63,7 +63,7 @@ test("réponse partielle : le rejeté va dans rejected.jsonl avec son motif et n
   reporter.record('hint.revealed', { lab: 'n1', step: 'observe', payload: { level: 1 } });
   reporter.record('hint.revealed', { lab: 'n1', step: 'observe', payload: { level: 4 } });
   const flush = await reporter.flush();
-  assert.deepEqual(flush, { sent: 1, rejected: 1, pending: 0, offline: false });
+  assert.deepEqual(flush, { sent: 1, rejected: 1, pending: 0, offline: false, learner: null });
   const rejected = lines(path.join(tmp.dir, 'rejected.jsonl'));
   assert.equal(rejected.length, 1);
   assert.equal(rejected[0].reason, 'invalid_payload');
@@ -81,7 +81,7 @@ test('serveur injoignable : offline, outbox intacte, renvoyée au flush suivant'
   assert.equal(flush.pending, 1);
   assert.equal(lines(path.join(tmp.dir, 'outbox.jsonl')).length, 1);
   const up = createReporter({ config, dir: tmp.dir });
-  assert.deepEqual(await up.flush(), { sent: 1, rejected: 0, pending: 0, offline: false });
+  assert.deepEqual(await up.flush(), { sent: 1, rejected: 0, pending: 0, offline: false, learner: null });
 });
 
 test('jeton périmé (401) : offline avec le motif HTTP, outbox conservée', async () => {
@@ -109,7 +109,7 @@ test('sans config ou désactivé : record renvoie null, flush ne contacte rien',
   const anonymous = createReporter({ config: null, dir: tmp.dir });
   assert.equal(anonymous.connected, false);
   assert.equal(anonymous.record('hint.revealed', { lab: 'n1', step: 'observe', payload: { level: 1 } }), null);
-  assert.deepEqual(await anonymous.flush(), { sent: 0, rejected: 0, pending: 0, offline: false });
+  assert.deepEqual(await anonymous.flush(), { sent: 0, rejected: 0, pending: 0, offline: false, learner: null });
   const disabled = createReporter({ config, dir: tmp.dir, enabled: false });
   assert.equal(disabled.record('hint.revealed', { lab: 'n1', step: 'observe', payload: { level: 1 } }), null);
   assert.equal(existsSync(path.join(tmp.dir, 'outbox.jsonl')), false);
@@ -132,4 +132,42 @@ test("une ligne corrompue dans l'outbox (processus tué en écriture) part dans 
 test('buildEvent accepte une source simulator (rejeu vers une session simulée)', () => {
   assert.equal(buildEvent(config, 'check.completed', { lab: 'n1', step: 'observe', payload: {} }).source, 'reporter');
   assert.equal(buildEvent(config, 'check.completed', { lab: 'n1', step: 'observe', payload: {}, source: 'simulator' }).source, 'simulator');
+});
+
+test('flush rend le champ learner de la réponse du serveur', async () => {
+  const learner = { feedbackEnabled: true, help: null };
+  const withLearner = await startFakeEndpoint({ learner });
+  try {
+    const reporter = createReporter({ config: { ...config, endpoint: withLearner.url }, dir: tmp.dir });
+    reporter.record('hint.revealed', { lab: 'n1', step: 'observe', payload: { level: 1 } });
+    assert.deepEqual((await reporter.flush()).learner, learner);
+  } finally {
+    await withLearner.close();
+  }
+});
+
+test('flush rend learner null hors ligne et face à un serveur qui ne le connaît pas', async () => {
+  const down = await startFakeEndpoint({ status: 503, learner: { feedbackEnabled: true, help: null } });
+  try {
+    const offline = createReporter({ config: { ...config, endpoint: down.url }, dir: tmp.dir });
+    offline.record('hint.revealed', { lab: 'n1', step: 'observe', payload: { level: 1 } });
+    assert.equal((await offline.flush()).learner, null);
+  } finally {
+    await down.close();
+  }
+  const old = createReporter({ config, dir: tmp.dir });
+  assert.equal((await old.flush()).learner, null);
+  assert.equal((await createReporter({ config: null, dir: tmp.dir }).flush()).learner, null);
+});
+
+test('le faux serveur répond à GET /api/me et compte les appels', async () => {
+  const learner = { feedbackEnabled: false, help: null };
+  const me = await startFakeEndpoint({ learner });
+  try {
+    const res = await fetch(`${me.url}/api/me`, { headers: { authorization: 'Bearer jeton-de-test' } });
+    assert.deepEqual(await res.json(), { learner });
+    assert.equal(me.meCalls(), 1);
+  } finally {
+    await me.close();
+  }
 });

@@ -4,14 +4,17 @@ import http from 'node:http';
 // `reject(event)` renvoie un motif pour rejeter un évènement, null sinon.
 // `status` force le code de réponse de /api/events (503 pour simuler une base en panne).
 // `sessionStatus` force celui de POST /api/sessions ; `boardSimulated` dit si la session lue par GET …/board est simulée.
+// learner : objet, ou fonction des évènements du lot, ajouté à la réponse de /api/events ; il est aussi rendu par GET /api/me (meStatus, 200 par défaut).
 // pairing : { created?, createStatus?, polls: [{ status, body }] } pour POST /api/pairings et GET /api/pairings/p-1 ; le dernier poll se répète.
-export function startFakeEndpoint({ reject = () => null, status = 200, health = true, join = 'ok', delayMs = 0, sessionStatus = 201, boardSimulated = true, formationStatus = 201, pairing = null } = {}) {
+export function startFakeEndpoint({ reject = () => null, status = 200, health = true, join = 'ok', delayMs = 0, sessionStatus = 201, boardSimulated = true, formationStatus = 201, pairing = null, learner, meStatus = 200 } = {}) {
   const batches = [];
   const sessions = [];
   const joins = [];
   const formations = [];
   const pairingPolls = [];
   let requests = 0;
+  let meCalls = 0;
+  const learnerOf = (events) => (typeof learner === 'function' ? learner(events) : learner);
   const server = http.createServer((req, res) => {
     requests += 1;
     let body = '';
@@ -49,7 +52,12 @@ export function startFakeEndpoint({ reject = () => null, status = 200, health = 
         if (status !== 200) return send(status, { error: 'simulé' });
         const rejected = events.map((e) => ({ id: e.id, reason: reject(e) })).filter((r) => r.reason);
         const rejectedIds = new Set(rejected.map((r) => r.id));
-        return send(200, { accepted: events.filter((e) => !rejectedIds.has(e.id)).map((e) => e.id), rejected });
+        return send(200, { accepted: events.filter((e) => !rejectedIds.has(e.id)).map((e) => e.id), rejected, ...(learner === undefined ? {} : { learner: learnerOf(events) }) });
+      }
+      if (req.method === 'GET' && req.url === '/api/me') {
+        meCalls += 1;
+        if (learner === undefined) return send(404, { error: 'route inconnue' });
+        return send(meStatus, meStatus === 200 ? { learner: learnerOf([]) } : { error: 'simulé' });
       }
       if (req.method === 'POST' && req.url === '/api/pairings') {
         if (!pairing) return send(404, { error: 'route inconnue' });
@@ -74,6 +82,7 @@ export function startFakeEndpoint({ reject = () => null, status = 200, health = 
         formations,
         pairingPolls,
         requests: () => requests,
+        meCalls: () => meCalls,
         close: () => new Promise((done) => server.close(done))
       });
     });
