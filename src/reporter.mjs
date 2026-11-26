@@ -69,12 +69,14 @@ export function createReporter({ config = loadSession(), dir = localDir(), enabl
     },
 
     async flush({ timeoutMs = 3000 } = {}) {
-      if (!active) return { sent: 0, rejected: 0, pending: 0, offline: false, learner: null };
+      if (!active) return { sent: 0, rejected: 0, pending: 0, offline: false, learner: null, rejectedReasons: {} };
       let pending = readOutbox(outbox, rejectedFile);
       let sent = 0;
       let rejected = 0;
       // Le retour du serveur vers le terminal (contrat, section 2) : celui de la dernière réponse 200.
       let learner = null;
+      // Le motif de chaque rejet, par id : une commande y cherche le sort de son propre évènement.
+      const rejectedReasons = {};
       while (pending.length > 0) {
         const batch = pending.slice(0, BATCH);
         let res;
@@ -82,11 +84,11 @@ export function createReporter({ config = loadSession(), dir = localDir(), enabl
           res = await postJson(`${config.endpoint}/api/events`, batch, { headers: { authorization: `Bearer ${config.token}` }, timeoutMs });
         } catch (error) {
           writeLines(outbox, pending);
-          return { sent, rejected, pending: pending.length, offline: true, reason: error.message, learner: null };
+          return { sent, rejected, pending: pending.length, offline: true, reason: error.message, learner: null, rejectedReasons };
         }
         if (res.status !== 200 || !res.json) {
           writeLines(outbox, pending);
-          return { sent, rejected, pending: pending.length, offline: true, reason: `HTTP ${res.status}`, learner: null };
+          return { sent, rejected, pending: pending.length, offline: true, reason: `HTTP ${res.status}`, learner: null, rejectedReasons };
         }
         learner = res.json.learner ?? null;
         const accepted = new Set(res.json.accepted ?? []);
@@ -98,6 +100,7 @@ export function createReporter({ config = loadSession(), dir = localDir(), enabl
             done.add(event.id);
           } else if (reasons.has(event.id)) {
             rejected += 1;
+            rejectedReasons[event.id] = reasons.get(event.id);
             done.add(event.id);
             appendFileSync(rejectedFile, `${JSON.stringify({ ...event, reason: reasons.get(event.id) })}\n`);
           }
@@ -106,11 +109,11 @@ export function createReporter({ config = loadSession(), dir = localDir(), enabl
         if (done.size === 0) {
           // Réponse 200 sans aucun id connu : on garde tout plutôt que de boucler.
           writeLines(outbox, pending);
-          return { sent, rejected, pending: pending.length, offline: true, reason: 'réponse sans id reconnu', learner: null };
+          return { sent, rejected, pending: pending.length, offline: true, reason: 'réponse sans id reconnu', learner: null, rejectedReasons };
         }
       }
       writeLines(outbox, []);
-      return { sent, rejected, pending: 0, offline: false, learner };
+      return { sent, rejected, pending: 0, offline: false, learner, rejectedReasons };
     }
   };
 }

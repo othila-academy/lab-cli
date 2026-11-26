@@ -36,10 +36,15 @@ export async function run({ positionals, flags, io }) {
   const reporter = createReporter({ config });
 
   if (flags.annuler) {
-    reporter.record('help.cancelled', { payload: {} });
+    const cancelled = reporter.record('help.cancelled', { payload: {} });
     const flush = await reporter.flush();
     voice.help = null;
     saveVoice(config.session, voice);
+    if (flush.rejectedReasons[cancelled.id]) {
+      io.out(describeFlush(flush, true));
+      io.out("l'annulation n'a pas été prise en compte par le serveur");
+      return 1;
+    }
     io.out(flush.offline ? 'Annulation enregistrée : elle partira dès que le réseau reviendra.' : "Demande d'aide annulée.");
     return 0;
   }
@@ -82,12 +87,22 @@ export async function run({ positionals, flags, io }) {
   const event = reporter.record('help.requested', { lab: target?.lab ?? null, step: target?.step ?? null, payload: message ? { text: message } : {} });
   const flush = await reporter.flush();
 
-  if (flush.rejected > 0) {
+  // Le sort de CETTE demande : un autre évènement rejeté dans le même lot ne la concerne pas.
+  const CLOSED = "La session est clôturée : ta demande n'a pas été transmise au formateur.";
+  const reason = flush.rejectedReasons[event.id];
+  if (reason) {
     io.out(describeFlush(flush, true));
-    io.out("ce serveur ne connaît pas encore la demande d'aide : préviens le formateur de vive voix");
+    io.out(reason === 'session_closed' ? CLOSED : "ce serveur ne connaît pas encore la demande d'aide : préviens le formateur de vive voix");
     return 1;
   }
-  voice.help = { requestedAt: voice.help?.requestedAt ?? event.at, lab: event.lab, step: event.step, ackShownAt: voice.help?.ackShownAt ?? null };
+  // Acceptée, mais le serveur dit qu'aucune demande n'est ouverte : la session est clôturée, il l'a fermée aussitôt.
+  if (!flush.offline && flush.learner && flush.learner.help === null) {
+    voice.help = null;
+    saveVoice(config.session, voice);
+    io.out(CLOSED);
+    return 1;
+  }
+  voice.help = { requestedAt: voice.help?.requestedAt ?? event.at, lab: event.lab, step: event.step, ackShownAt: voice.help?.ackShownAt ?? null, eventId: event.id };
   const where = target ? `${target.lab} › ${target.step}${message ? ', avec ton message' : ''}.` : 'sans étape précise.';
   if (flush.offline) {
     io.out('Demande enregistrée : elle partira dès que le réseau reviendra.');

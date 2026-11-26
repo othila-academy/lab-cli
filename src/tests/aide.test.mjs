@@ -2,6 +2,8 @@ import { test, before, after, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 import { main } from '../cli.mjs';
+import { loadSession } from '../config.mjs';
+import { createReporter } from '../reporter.mjs';
 import { loadVoice, saveVoice } from '../voice.mjs';
 import { startFakeEndpoint } from '../test-helpers/fake-endpoint.mjs';
 import { captureIo } from '../test-helpers/io.mjs';
@@ -26,7 +28,7 @@ const live = (events) => {
   return { feedbackEnabled: false, help: serverHelp };
 };
 before(async () => {
-  endpoint = await startFakeEndpoint({ learner: (events) => (typeof learner === 'function' ? learner(events) : learner), reject: () => rejection });
+  endpoint = await startFakeEndpoint({ learner: (events) => (typeof learner === 'function' ? learner(events) : learner), reject: (e) => (typeof rejection === 'function' ? rejection(e) : rejection) });
   process.env.OTHILA_LAB_ROOT = fileURLToPath(new URL('../fixtures/cours/', import.meta.url));
 });
 after(async () => {
@@ -124,7 +126,7 @@ test('relancée sans message, serveur muet : le dit, sans créer de seconde dema
 
 test('relancée sans message quand le serveur a fermé la demande : en ouvre une nouvelle', async () => {
   await main(['aide'], captureIo());
-  learner = { feedbackEnabled: false, help: null };
+  serverHelp = null; // étape passée au vert, ou « Résolue » : le serveur n'a plus de demande ouverte
   const io = captureIo();
   assert.equal(await main(['aide'], io), 0);
   assert.equal(sent('help.requested').length, 2);
@@ -214,4 +216,54 @@ test('demande faite hors ligne, puis lab aide sans message une fois le réseau r
   assert.equal(sent('help.requested').length, 1);
   assert.deepEqual(sent('help.requested')[0].payload, { text: 'je ne comprends pas X' });
   assert.match(io.lines[0], /^Ta demande de \d{2}:\d{2} est toujours en attente\.$/);
+});
+
+// Points mineurs de la revue finale.
+test("un vieil évènement rejeté dans le même lot n'empêche pas la demande d'être transmise", async () => {
+  rejection = (e) => (e.type === 'hint.revealed' ? 'invalid_payload' : null);
+  createReporter({ config: loadSession() }).record('hint.revealed', { lab: 'demo', step: 'one', payload: { level: 1 } });
+  const io = captureIo();
+  assert.equal(await main(['aide', 'bloqué'], io), 0);
+  assert.match(io.lines[0], /^✔ Demande transmise/);
+  assert.doesNotMatch(io.lines.join('\n'), /ne connaît pas encore/);
+  assert.notEqual(loadVoice(SESSION).help, null);
+});
+
+test('session clôturée depuis plus de 24 h : le dit, sans parler de serveur ancien', async () => {
+  rejection = () => 'session_closed';
+  learner = undefined;
+  const io = captureIo();
+  assert.equal(await main(['aide', 'bloqué'], io), 1);
+  assert.match(io.lines.join('\n'), /La session est clôturée : ta demande n'a pas été transmise au formateur\./);
+  assert.doesNotMatch(io.lines.join('\n'), /ne connaît pas encore|transmise au formateur à/);
+  assert.equal(loadVoice(SESSION).help, null);
+});
+
+test('session clôturée, pendant la grâce : le serveur ferme la demande aussitôt, la commande ne dit pas « transmise »', async () => {
+  learner = { feedbackEnabled: false, help: null };
+  const io = captureIo();
+  assert.equal(await main(['aide', 'bloqué'], io), 1);
+  assert.equal(io.lines[0], "La session est clôturée : ta demande n'a pas été transmise au formateur.");
+  assert.doesNotMatch(io.lines.join('\n'), /Demande transmise/);
+  assert.equal(loadVoice(SESSION).help, null);
+});
+
+test("--annuler rejeté : le dit, code 1", async () => {
+  await main(['aide'], captureIo());
+  rejection = () => 'unknown_type';
+  const io = captureIo();
+  assert.equal(await main(['aide', '--annuler'], io), 1);
+  assert.doesNotMatch(io.lines.join('\n'), /Demande d'aide annulée/);
+  assert.match(io.lines.join('\n'), /l'annulation n'a pas été prise en compte par le serveur/);
+});
+
+test('demande faite hors ligne puis rejetée plus tard par un serveur ancien : la demande locale est effacée', async () => {
+  writeTestSession(tmp.dir, OFFLINE);
+  await main(['aide', 'bloqué'], captureIo());
+  assert.notEqual(loadVoice(SESSION).help, null);
+  writeTestSession(tmp.dir, endpoint.url);
+  rejection = (e) => (e.type === 'help.requested' ? 'unknown_type' : null);
+  learner = undefined;
+  await main(['hint', 'demo', 'one', '--yes'], captureIo());
+  assert.equal(loadVoice(SESSION).help, null);
 });

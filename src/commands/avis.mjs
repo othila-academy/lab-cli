@@ -52,7 +52,8 @@ export async function run({ positionals: [labArg], io }) {
   };
   if (typeof voice.rated[lab.id] === 'number') {
     io.out(`Tu as déjà noté ce lab ${voice.rated[lab.id]} sur 5. Une nouvelle note remplace l'ancienne.`);
-  } else if (!lab.steps.every((step) => state.steps[`${lab.id}/${step}`]?.submitted === true)) {
+  } else if (!lab.steps.every((step) => state.steps[`${lab.id}/${step}`]?.submitted === true || state.steps[`${lab.id}/${step}`]?.points !== undefined)) {
+    // Fini : chaque étape soumise ou acquise (un check relancé rouvre la soumission sans défaire les points).
     const reached = lab.steps.findLast(traced);
     io.out(reached ? `Tu en es à l'étape ${reached}, ${lab.steps.indexOf(reached) + 1} étape(s) sur ${lab.steps.length}.` : "Tu n'as pas encore commencé ce lab.");
   }
@@ -64,5 +65,5 @@ export async function run({ positionals: [labArg], io }) {
   }
   const flush = await sendFeedback(io, config, lab.id, feedback);
   voiceAfterFlush(io, config, flush);
-  return flush.rejected > 0 ? 1 : 0;
+  return flush.refused ? 1 : 0;
 }

@@ -25,19 +25,21 @@ export async function askFeedback(io) {
   }
 }
 
-// Enregistre feedback.submitted, l'envoie, et retient la note donnée dans cette session. Rend le flush.
+// Enregistre feedback.submitted, l'envoie, et retient la note donnée dans cette session.
+// Rend le flush, avec refused: true si le serveur a rejeté cet avis.
 export async function sendFeedback(io, config, labId, answer) {
   const reporter = createReporter({ config });
-  reporter.record('feedback.submitted', { lab: labId, step: null, payload: answer });
+  const event = reporter.record('feedback.submitted', { lab: labId, step: null, payload: answer });
   const flush = await reporter.flush();
-  if (flush.rejected > 0) {
+  const reason = flush.rejectedReasons[event.id];
+  if (reason) {
     io.out(describeFlush(flush, true));
-    io.out('ce serveur ne connaît pas encore les avis');
-    return flush;
+    io.out(reason === 'session_closed' ? "La session est clôturée : ton avis n'a pas été transmis." : 'ce serveur ne connaît pas encore les avis');
+    return { ...flush, refused: true };
   }
   const voice = loadVoice(config.session);
   voice.rated[labId] = answer.rating;
   saveVoice(config.session, voice);
   io.out(flush.offline ? 'Avis enregistré : il partira dès que le réseau reviendra.' : "✔ Merci, c'est transmis au formateur.");
-  return flush;
+  return { ...flush, refused: false };
 }

@@ -52,7 +52,7 @@ test("record écrit dans outbox.jsonl ; flush envoie, vide l'outbox et porte le 
   reporter.record('answer.submitted', { lab: 'n1', step: 'observe', payload: { text: 'parce que' } });
   assert.equal(lines(path.join(tmp.dir, 'outbox.jsonl')).length, 2);
   const flush = await reporter.flush();
-  assert.deepEqual(flush, { sent: 2, rejected: 0, pending: 0, offline: false, learner: null });
+  assert.deepEqual(flush, { sent: 2, rejected: 0, pending: 0, offline: false, learner: null, rejectedReasons: {} });
   assert.equal(lines(path.join(tmp.dir, 'outbox.jsonl')).length, 0);
   assert.equal(endpoint.batches[0].authorization, 'Bearer jeton-de-test');
   assert.equal(endpoint.batches[0].events.length, 2);
@@ -63,7 +63,9 @@ test("réponse partielle : le rejeté va dans rejected.jsonl avec son motif et n
   reporter.record('hint.revealed', { lab: 'n1', step: 'observe', payload: { level: 1 } });
   reporter.record('hint.revealed', { lab: 'n1', step: 'observe', payload: { level: 4 } });
   const flush = await reporter.flush();
-  assert.deepEqual(flush, { sent: 1, rejected: 1, pending: 0, offline: false, learner: null });
+  assert.equal(flush.sent, 1);
+  assert.equal(flush.rejected, 1);
+  assert.equal(flush.offline, false);
   const rejected = lines(path.join(tmp.dir, 'rejected.jsonl'));
   assert.equal(rejected.length, 1);
   assert.equal(rejected[0].reason, 'invalid_payload');
@@ -81,7 +83,7 @@ test('serveur injoignable : offline, outbox intacte, renvoyée au flush suivant'
   assert.equal(flush.pending, 1);
   assert.equal(lines(path.join(tmp.dir, 'outbox.jsonl')).length, 1);
   const up = createReporter({ config, dir: tmp.dir });
-  assert.deepEqual(await up.flush(), { sent: 1, rejected: 0, pending: 0, offline: false, learner: null });
+  assert.deepEqual(await up.flush(), { sent: 1, rejected: 0, pending: 0, offline: false, learner: null, rejectedReasons: {} });
 });
 
 test('jeton périmé (401) : offline avec le motif HTTP, outbox conservée', async () => {
@@ -109,7 +111,7 @@ test('sans config ou désactivé : record renvoie null, flush ne contacte rien',
   const anonymous = createReporter({ config: null, dir: tmp.dir });
   assert.equal(anonymous.connected, false);
   assert.equal(anonymous.record('hint.revealed', { lab: 'n1', step: 'observe', payload: { level: 1 } }), null);
-  assert.deepEqual(await anonymous.flush(), { sent: 0, rejected: 0, pending: 0, offline: false, learner: null });
+  assert.deepEqual(await anonymous.flush(), { sent: 0, rejected: 0, pending: 0, offline: false, learner: null, rejectedReasons: {} });
   const disabled = createReporter({ config, dir: tmp.dir, enabled: false });
   assert.equal(disabled.record('hint.revealed', { lab: 'n1', step: 'observe', payload: { level: 1 } }), null);
   assert.equal(existsSync(path.join(tmp.dir, 'outbox.jsonl')), false);
@@ -170,4 +172,14 @@ test('le faux serveur répond à GET /api/me et compte les appels', async () => 
   } finally {
     await me.close();
   }
+});
+
+test('flush rend le motif de chaque rejet, par id', async () => {
+  const reporter = createReporter({ config, dir: tmp.dir });
+  const kept = reporter.record('hint.revealed', { lab: 'n1', step: 'observe', payload: { level: 1 } });
+  const refused = reporter.record('hint.revealed', { lab: 'n1', step: 'observe', payload: { level: 4 } });
+  const flush = await reporter.flush();
+  assert.deepEqual(flush.rejectedReasons, { [refused.id]: 'invalid_payload' });
+  assert.equal(flush.rejectedReasons[kept.id], undefined);
+  assert.deepEqual((await reporter.flush()).rejectedReasons, {});
 });

@@ -64,6 +64,7 @@ export async function run({ positionals: [labId, stepId], flags, io }) {
   }
 
   // La suite : l'étape suivante du lab, ou la fin du lab.
+  let applied = false; // le retour du serveur a déjà été appliqué (avant la question d'avis)
   const next = lab.steps[lab.steps.indexOf(step.id) + 1];
   if (next) {
     io.out(`Étape suivante : npx lab show ${lab.id} ${next}`);
@@ -77,11 +78,12 @@ export async function run({ positionals: [labId, stepId], flags, io }) {
     io.out('Lab suivant : npx lab catalog, puis npx lab start <lab>');
     // La question d'avis, une seule fois par lab, quand la session l'a activée et qu'un humain est au clavier.
     voiceAfterFlush(io, config, flush);
+    applied = true;
     const voice = config ? loadVoice(config.session) : null;
     if (voice && io.isTTY && flags.text === undefined && !flags['no-report'] && voice.feedbackEnabled === true && voice.rated[lab.id] === undefined) {
       io.out('Ton avis sur ce lab (Entrée pour passer)');
       const answer = await askFeedback(io);
-      if (answer) await sendFeedback(io, config, lab.id, answer);
+      if (answer) voiceAfterFlush(io, config, await sendFeedback(io, config, lab.id, answer));
       else {
         voice.rated[lab.id] = 'passe';
         saveVoice(config.session, voice);
@@ -89,6 +91,6 @@ export async function run({ positionals: [labId, stepId], flags, io }) {
     }
   }
   // Le retour du formateur vient après tout le reste de la sortie.
-  voiceAfterFlush(io, config, flush);
+  if (!applied) voiceAfterFlush(io, config, flush);
   return 0;
 }

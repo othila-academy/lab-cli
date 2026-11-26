@@ -111,8 +111,13 @@ export async function fetchLearner(config, { timeoutMs = 3000 } = {}) {
 
 // En fin de commande, quand la réponse du serveur est là : le retour s'affiche après tout le reste.
 export function voiceAfterFlush(io, config, flush) {
-  if (!config || !flush?.learner) return;
+  if (!config || !flush) return;
   const voice = loadVoice(config.session);
+  // Une demande faite hors ligne, puis rejetée à l'envoi (serveur ancien, session clôturée) : elle n'existe pas
+  // côté serveur, on ne la garde pas ouverte ici.
+  const refused = voice.help?.eventId !== undefined && flush.rejectedReasons?.[voice.help.eventId] !== undefined;
+  if (!refused && !flush.learner) return;
+  if (refused) voice.help = null;
   const lines = applyLearner(voice, flush.learner);
   saveVoice(config.session, voice);
   for (const line of lines) io.out(line);
