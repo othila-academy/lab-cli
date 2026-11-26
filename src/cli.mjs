@@ -12,6 +12,7 @@ export const USAGE = `othila-lab · commande lab
   lab check <lab> [étape] [--url URL] [--answer RÉPONSE] [--json] [--no-report]
   lab hint <lab> <étape> [--yes]                                            révéler l'indice suivant (son coût est annoncé)
   lab submit <lab> <étape> [--text EXPLICATION]                             soumettre une explication
+  lab aide [lab étape] [message] [--annuler]                                prévenir le formateur que tu es coincé (visible de lui seul)
   lab progress                                                              ton avancement et tes points, séance par séance
   lab update                                                                récupérer les nouveaux labs et les consignes à jour
   lab catchup <lab>                                                         repartir du départ d'un lab sur une nouvelle branche
@@ -31,6 +32,7 @@ const COMMANDS = {
   check: () => import('./commands/check.mjs'),
   hint: () => import('./commands/hint.mjs'),
   submit: () => import('./commands/submit.mjs'),
+  aide: () => import('./commands/aide.mjs'),
   catalog: () => import('./commands/catalog.mjs'),
   show: () => import('./commands/show.mjs'),
   progress: () => import('./commands/progress.mjs'),

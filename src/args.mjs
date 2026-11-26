@@ -1,6 +1,6 @@
 // Analyse minimale : `lab <commande> [positionnels] [--option valeur] [--drapeau]`.
 // Volontairement minimale et sans util.parseArgs : le format des options est le nôtre, sur toutes les versions de Node.
-const BOOLEAN_FLAGS = new Set(['json', 'no-report', 'help', 'keep', 'force', 'publish', 'terminal', 'yes']);
+const BOOLEAN_FLAGS = new Set(['json', 'no-report', 'help', 'keep', 'force', 'publish', 'terminal', 'yes', 'annuler']);
 
 export function parseArgs(argv) {
   const flags = {};

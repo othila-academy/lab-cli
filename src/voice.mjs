@@ -4,6 +4,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { localDir } from './config.mjs';
+import { getJson } from './http.mjs';
 
 const FILE = 'voice.json';
 const SUGGEST_AFTER = 3; // checks d'affilée sans progrès
@@ -85,6 +86,16 @@ export function applyLearner(voice, learner) {
     return [`● Le formateur a vu ta demande d'aide (${hhmm(help.acknowledgedAt)}).`];
   }
   return [];
+}
+
+// Le retour du serveur à la demande, pour une commande qui n'a rien à envoyer (lab aide relancé, lab avis).
+export async function fetchLearner(config, { timeoutMs = 3000 } = {}) {
+  try {
+    const res = await getJson(`${config.endpoint}/api/me`, { headers: { authorization: `Bearer ${config.token}` }, timeoutMs });
+    return res.status === 200 && res.json?.learner ? { ok: true, learner: res.json.learner } : { ok: false };
+  } catch {
+    return { ok: false };
+  }
 }
 
 // En fin de commande, quand la réponse du serveur est là : le retour s'affiche après tout le reste.
