@@ -43,6 +43,7 @@ test('lab join écrit la config, met le code en majuscules et salue', async () =
   assert.equal(config.endpoint, endpoint.url);
   assert.equal(config.firstName, 'Nadia');
   assert.match(io.lines.join('\n'), /bienvenue Nadia/);
+  assert.equal(io.lines.at(-1), "Ta page, à garder à côté de l'éditeur : npx lab page");
   // local/ est ajouté au .gitignore de .othila-lab/ ; le .gitignore du projet n'est pas créé.
   assert.equal(readFileSync(path.join(project, '.othila-lab', '.gitignore'), 'utf8'), 'local/\n');
   assert.equal(existsSync(path.join(project, '.gitignore')), false);

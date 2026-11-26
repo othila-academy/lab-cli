@@ -17,13 +17,15 @@ export async function run({ flags, io, deps = {} }) {
   return joinByBrowser({ io, endpoint, deps });
 }
 
-async function welcome(io, endpoint, joined) {
+// reminder : comment retrouver sa page, selon la façon de rejoindre. Toujours en dernière ligne.
+async function welcome(io, endpoint, joined, reminder) {
   saveSession({ endpoint, session: joined.session, learnerId: joined.learnerId, token: joined.token, firstName: joined.firstName });
   if (ensureGitignore()) io.out('.othila-lab/.gitignore : local/ ajouté, ton jeton reste hors de git');
   io.out(`bienvenue ${joined.firstName}, session ${joined.session}. Jeton enregistré dans ${localDir()}.`);
   // La réponse de jonction porte le retour du serveur (contrat, section 2) : avis ouverts ou non, demande en cours.
   voiceAfterFlush(io, { session: joined.session }, { learner: joined.learner });
   await restore(io);
+  io.out(reminder);
   return 0;
 }
 
@@ -70,7 +72,7 @@ async function joinByTerminal({ flags, io, endpoint }) {
     io.err(`inscription refusée (HTTP ${res.status})${res.json?.error ? ` : ${res.json.error}` : ''}`);
     return 1;
   }
-  return await welcome(io, endpoint, { session, ...res.json });
+  return await welcome(io, endpoint, { session, ...res.json }, "Ta page, à garder à côté de l'éditeur : npx lab page");
 }
 
 async function joinByBrowser({ io, endpoint, deps }) {
@@ -116,7 +118,7 @@ async function joinByBrowser({ io, endpoint, deps }) {
       continue; // réseau intermittent : on réessaie jusqu'à l'expiration
     }
     if (res.status === 200 && res.json?.status === 'pending') continue;
-    if (res.status === 200 && res.json?.status === 'joined') return await welcome(io, endpoint, res.json);
+    if (res.status === 200 && res.json?.status === 'joined') return await welcome(io, endpoint, res.json, "Ta page s'affiche dans l'onglet du navigateur. Pour la rouvrir : npx lab page");
     if (res.status >= 500) continue; // serveur ou proxy en difficulté : même traitement qu'une coupure réseau
     if (res.status === 410) {
       // Le serveur dit pourquoi (expirée, déjà utilisée) ; à défaut, c'est le délai.

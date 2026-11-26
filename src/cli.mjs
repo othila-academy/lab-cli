@@ -14,6 +14,7 @@ export const USAGE = `othila-lab · commande lab
   lab submit <lab> <étape> [--text EXPLICATION]                             soumettre une explication
   lab aide [lab étape] [message] [--annuler]                                prévenir le formateur que tu es coincé (visible de lui seul)
   lab avis [lab]                                                            noter un lab de 1 à 5, avec un commentaire facultatif
+  lab page                                                                  ouvrir ta page dans le navigateur : ta progression, à garder à côté de l'éditeur
   lab progress                                                              ton avancement et tes points, séance par séance
   lab update                                                                récupérer les nouveaux labs et les consignes à jour
   lab catchup <lab>                                                         repartir du départ d'un lab sur une nouvelle branche
@@ -35,6 +36,7 @@ const COMMANDS = {
   submit: () => import('./commands/submit.mjs'),
   aide: () => import('./commands/aide.mjs'),
   avis: () => import('./commands/avis.mjs'),
+  page: () => import('./commands/page.mjs'),
   catalog: () => import('./commands/catalog.mjs'),
   show: () => import('./commands/show.mjs'),
   progress: () => import('./commands/progress.mjs'),

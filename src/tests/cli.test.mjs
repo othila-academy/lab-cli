@@ -23,7 +23,7 @@ test('--help : le parcours de la chaîne de labs, dans l’ordre où l’apprena
   const io = captureIo();
   assert.equal(await main(['--help'], io), 0);
   const help = io.lines.join('\n');
-  const order = ['lab join', 'lab env', 'lab init', 'lab start', 'lab show', 'lab check', 'lab hint', 'lab submit', 'lab aide', 'lab avis', 'lab progress', 'lab update', 'lab catchup', 'lab leave', 'lab catalog', 'lab replay'];
+  const order = ['lab join', 'lab env', 'lab init', 'lab start', 'lab show', 'lab check', 'lab hint', 'lab submit', 'lab aide', 'lab avis', 'lab page', 'lab progress', 'lab update', 'lab catchup', 'lab leave', 'lab catalog', 'lab replay'];
   const positions = order.map((c) => help.indexOf(`  ${c} `));
   assert.ok(positions.every((p) => p >= 0), `commandes absentes : ${order.filter((_, i) => positions[i] < 0).join(', ')}`);
   assert.deepEqual([...positions].sort((a, b) => a - b), positions);

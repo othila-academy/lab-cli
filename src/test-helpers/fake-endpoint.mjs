@@ -5,13 +5,15 @@ import http from 'node:http';
 // `status` force le code de réponse de /api/events (503 pour simuler une base en panne).
 // `sessionStatus` force celui de POST /api/sessions ; `boardSimulated` dit si la session lue par GET …/board est simulée.
 // learner : objet, ou fonction des évènements du lot, ajouté à la réponse de /api/events ; il est aussi rendu par GET /api/me (meStatus, 200 par défaut).
+// pageLink : { status?, body? } pour POST /api/page/links (201 et un lien par défaut) ; absent, la route répond 404.
 // pairing : { created?, createStatus?, polls: [{ status, body }] } pour POST /api/pairings et GET /api/pairings/p-1 ; le dernier poll se répète.
-export function startFakeEndpoint({ reject = () => null, status = 200, health = true, join = 'ok', delayMs = 0, sessionStatus = 201, boardSimulated = true, formationStatus = 201, pairing = null, learner, meStatus = 200 } = {}) {
+export function startFakeEndpoint({ reject = () => null, status = 200, health = true, join = 'ok', delayMs = 0, sessionStatus = 201, boardSimulated = true, formationStatus = 201, pairing = null, learner, meStatus = 200, pageLink = null } = {}) {
   const batches = [];
   const sessions = [];
   const joins = [];
   const formations = [];
   const pairingPolls = [];
+  const pageLinks = [];
   let requests = 0;
   let meCalls = 0;
   const learnerOf = (events) => (typeof learner === 'function' ? learner(events) : learner);
@@ -59,6 +61,12 @@ export function startFakeEndpoint({ reject = () => null, status = 200, health = 
         if (learner === undefined) return send(404, { error: 'route inconnue' });
         return send(meStatus, meStatus === 200 ? { learner: learnerOf([]) } : { error: 'simulé' });
       }
+      if (req.method === 'POST' && req.url === '/api/page/links') {
+        pageLinks.push(req.headers.authorization ?? null);
+        if (!pageLink) return send(404, { error: 'route inconnue' });
+        const code = pageLink.status ?? 201;
+        return send(code, code === 201 ? { path: '/moi', secret: 'secret-de-page', expiresIn: 600, ...pageLink.body } : { error: 'simulé' });
+      }
       if (req.method === 'POST' && req.url === '/api/pairings') {
         if (!pairing) return send(404, { error: 'route inconnue' });
         if (pairing.createStatus && pairing.createStatus !== 201) return send(pairing.createStatus, { error: 'simulé' });
@@ -81,6 +89,7 @@ export function startFakeEndpoint({ reject = () => null, status = 200, health = 
         joins,
         formations,
         pairingPolls,
+        pageLinks,
         requests: () => requests,
         meCalls: () => meCalls,
         close: () => new Promise((done) => server.close(done))
