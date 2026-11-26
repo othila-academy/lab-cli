@@ -44,7 +44,7 @@ export function startFakeEndpoint({ reject = () => null, status = 200, health = 
         if (join === '404') return send(404, { error: 'session inconnue' });
         const { firstName } = JSON.parse(body);
         joins.push(firstName);
-        return send(200, { learnerId: '00000000-0000-4000-8000-000000000001', token: 'jeton-de-test', firstName });
+        return send(200, { learnerId: '00000000-0000-4000-8000-000000000001', token: 'jeton-de-test', firstName, ...(learner === undefined ? {} : { learner: learnerOf([]) }) });
       }
       if (req.method === 'POST' && req.url === '/api/events') {
         const events = JSON.parse(body);

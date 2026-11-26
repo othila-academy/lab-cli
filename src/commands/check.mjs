@@ -7,9 +7,11 @@ import { loadLab, loadStep, stepDigest } from '../labs.mjs';
 import { applyCheck, pointsFor } from '../points.mjs';
 import { createReporter, describeFlush } from '../reporter.mjs';
 import { startServer } from '../servers.mjs';
+import { loadVoice, noteCheck, saveVoice, shouldSuggest, voiceAfterFlush } from '../voice.mjs';
 
 const USAGE = 'usage : lab check <lab> [étape] [--url URL] [--answer RÉPONSE] [--json] [--no-report]';
 const SERVER_WAIT_MS = 5000;
+const SUGGESTION = 'Coincé ? `lab aide` prévient le formateur, discrètement.';
 
 // Une réponse se compare sans casse, accents, apostrophe typographique ni espaces de trop : « il s'arrete » vaut
 // « il s’arrête ». La réponse retenue est alors le choix lui-même, tel qu'écrit dans l'étape.
@@ -67,6 +69,11 @@ export async function run({ positionals: [labId, stepId], flags, io }) {
   const state = loadState();
   const results = [];
   let exit = 0;
+  // La voix de l'apprenant : dans une session, et jamais pour une sortie faite pour une machine.
+  const voice = config && !flags.json ? loadVoice(config.session) : null;
+  let suggest = false;
+  let firstFailed = null;
+  let lastRun = null;
 
   for (const id of stepIds) {
     const step = await loadStep(lab, id);
@@ -128,6 +135,18 @@ export async function run({ positionals: [labId, stepId], flags, io }) {
       };
       saveState(state);
     }
+    if (voice && !fault) {
+      const streak = noteCheck(voice, key, outcome.passed.length);
+      lastRun = { lab: lab.id, step: step.id };
+      if (outcome.failed.length > 0) {
+        firstFailed ??= lastRun;
+        // Une seule suggestion par lancement, une seule par étape, jamais tant qu'une demande est ouverte.
+        if (!suggest && shouldSuggest(voice, key, { streak, hintsRevealed: state.hints[key] ?? 0, hintsTotal: step.hints.length })) {
+          voice.suggested[key] = true;
+          suggest = true;
+        }
+      }
+    }
     if (down) exit = 2;
     else if (outcome.failed.length > 0 && exit === 0) exit = 1;
 
@@ -156,8 +175,15 @@ export async function run({ positionals: [labId, stepId], flags, io }) {
     if (fault) break;
   }
 
+  if (voice) {
+    // L'étape touchée : la première en échec du lancement (lab check <lab> les lance toutes), sinon la dernière.
+    if (firstFailed ?? lastRun) voice.lastStep = firstFailed ?? lastRun;
+    saveVoice(config.session, voice);
+  }
   const flush = await reporter.flush();
   if (flags.json) io.out(JSON.stringify({ results, flush }));
   else if (!flags['no-report']) io.out(describeFlush(flush, reporter.connected));
+  if (suggest) io.out(SUGGESTION);
+  if (!flags.json) voiceAfterFlush(io, config, flush);
   return exit;
 }

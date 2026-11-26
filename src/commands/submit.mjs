@@ -3,6 +3,7 @@ import { applySubmit } from '../points.mjs';
 import { totals } from '../totals.mjs';
 import { listLabs, loadLab, loadStep } from '../labs.mjs';
 import { createReporter, describeFlush } from '../reporter.mjs';
+import { touchStep, voiceAfterFlush } from '../voice.mjs';
 
 const USAGE = 'usage : lab submit <lab> <étape> [--text EXPLICATION]';
 const MAX_LENGTH = 2000;
@@ -33,10 +34,13 @@ export async function run({ positionals: [labId, stepId], flags, io }) {
     return 3;
   }
 
-  const reporter = createReporter({ config: loadSession(), enabled: !flags['no-report'] });
+  const config = loadSession();
+  touchStep(config, lab.id, step.id);
+  const reporter = createReporter({ config, enabled: !flags['no-report'] });
   reporter.record('answer.submitted', { lab: lab.id, step: step.id, payload: { text } });
   io.out(`explication enregistrée pour ${lab.id} › ${step.id}`);
-  if (!flags['no-report']) io.out(describeFlush(await reporter.flush(), reporter.connected));
+  const flush = await reporter.flush();
+  if (!flags['no-report']) io.out(describeFlush(flush, reporter.connected));
 
   const key = `${lab.id}/${step.id}`;
   const state = loadState();
@@ -71,5 +75,7 @@ export async function run({ positionals: [labId, stepId], flags, io }) {
     io.out(`Lab terminé. Commite ton travail : git add -A && git commit -m "lab ${lab.id}"`);
     io.out('Lab suivant : npx lab catalog, puis npx lab start <lab>');
   }
+  // Le retour du formateur vient après tout le reste de la sortie.
+  voiceAfterFlush(io, config, flush);
   return 0;
 }

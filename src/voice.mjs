@@ -37,6 +37,14 @@ export function hhmm(iso) {
   return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
 }
 
+// Note la dernière étape touchée dans la session ; sans session, rien.
+export function touchStep(config, lab, step) {
+  if (!config) return;
+  const voice = loadVoice(config.session);
+  voice.lastStep = { lab, step };
+  saveVoice(config.session, voice);
+}
+
 // Compte les checks d'affilée d'une étape dont le nombre de checks passés n'augmente pas, le premier compris.
 export function noteCheck(voice, key, passed) {
   const previous = voice.stagnation[key];

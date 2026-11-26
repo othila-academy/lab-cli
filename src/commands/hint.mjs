@@ -2,6 +2,7 @@ import { loadSession, loadState, saveState } from '../config.mjs';
 import { pointsFor } from '../points.mjs';
 import { loadLab, loadStep } from '../labs.mjs';
 import { createReporter, describeFlush } from '../reporter.mjs';
+import { touchStep, voiceAfterFlush } from '../voice.mjs';
 
 const USAGE = 'usage : lab hint <lab> <étape> [--yes]';
 
@@ -41,8 +42,12 @@ export async function run({ positionals: [labId, stepId], flags, io }) {
   saveState(state);
   io.out(`indice ${level}/${step.hints.length} : ${step.hints[level - 1]}`);
 
-  const reporter = createReporter({ config: loadSession(), enabled: !flags['no-report'] });
+  const config = loadSession();
+  touchStep(config, lab.id, step.id);
+  const reporter = createReporter({ config, enabled: !flags['no-report'] });
   reporter.record('hint.revealed', { lab: lab.id, step: step.id, payload: { level } });
-  if (!flags['no-report']) io.out(describeFlush(await reporter.flush(), reporter.connected));
+  const flush = await reporter.flush();
+  if (!flags['no-report']) io.out(describeFlush(flush, reporter.connected));
+  voiceAfterFlush(io, config, flush);
   return 0;
 }

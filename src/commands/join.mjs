@@ -3,6 +3,7 @@ import { openBrowser } from '../browser.mjs';
 import { getJson, postJson } from '../http.mjs';
 import { createReporter, describeFlush } from '../reporter.mjs';
 import { restoreEvents } from '../restore.mjs';
+import { voiceAfterFlush } from '../voice.mjs';
 
 const value = async (flag, io, prompt) => String(flag ?? (await io.question(prompt))).trim();
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -20,6 +21,8 @@ async function welcome(io, endpoint, joined) {
   saveSession({ endpoint, session: joined.session, learnerId: joined.learnerId, token: joined.token, firstName: joined.firstName });
   if (ensureGitignore()) io.out('.othila-lab/.gitignore : local/ ajouté, ton jeton reste hors de git');
   io.out(`bienvenue ${joined.firstName}, session ${joined.session}. Jeton enregistré dans ${localDir()}.`);
+  // La réponse de jonction porte le retour du serveur (contrat, section 2) : avis ouverts ou non, demande en cours.
+  voiceAfterFlush(io, { session: joined.session }, { learner: joined.learner });
   await restore(io);
   return 0;
 }
@@ -37,6 +40,7 @@ async function restore(io) {
     const flush = await reporter.flush();
     // Hors ligne ou rejeté (serveur pas encore à jour) : la ligne habituelle du reporter, qui le dit.
     io.out(flush.offline || flush.rejected > 0 ? describeFlush(flush, true) : `${events.length} étape(s) déjà faite(s) remontée(s) au formateur`);
+    voiceAfterFlush(io, config, flush);
   } catch {
     // pas de dépôt de cours ici, ou manifeste illisible : rien à rattraper
   }
