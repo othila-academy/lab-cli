@@ -48,7 +48,7 @@ test('affiche le code, ouvre le formulaire, attend, puis enregistre la session',
     assert.match(out(io), /^Code de jonction : KQ7M-4TXP$/m);
     assert.deepEqual(opened, [`${endpoint.url}/rejoindre?code=KQ7M-4TXP`]);
     assert.match(out(io), /bienvenue Nadia, session GQL-2026-10/);
-    assert.equal(io.lines.at(-1), "Ta page s'affiche dans l'onglet du navigateur. Pour la rouvrir : npx lab page");
+    assert.equal(io.lines.at(-1), "Ta page s'affiche dans l'onglet du navigateur ; sinon, ou pour la rouvrir : npx lab page");
     assert.deepEqual(endpoint.pairingPolls, ['Bearer secret-de-test', 'Bearer secret-de-test', 'Bearer secret-de-test']);
     assert.deepEqual(loadSession(), { endpoint: endpoint.url, session: 'GQL-2026-10', learnerId: '00000000-0000-4000-8000-000000000001', token: 'jeton-du-navigateur', firstName: 'Nadia' });
     assert.equal(readFileSync(path.join(project, '.othila-lab', '.gitignore'), 'utf8'), 'local/\n');

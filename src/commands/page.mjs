@@ -26,6 +26,11 @@ export async function run({ io, deps = {} }) {
     io.err('jeton refusé : relance npx lab join');
     return 1;
   }
+  if (res.status === 410) {
+    // La session est clôturée depuis plus de sept jours : la page n'affiche plus rien.
+    io.err("session terminée : ta page n'est plus disponible");
+    return 1;
+  }
   if (res.status !== 201 || typeof res.json?.path !== 'string' || typeof res.json?.secret !== 'string') {
     io.err(`page refusée (HTTP ${res.status})`);
     return 1;

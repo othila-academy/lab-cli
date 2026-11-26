@@ -73,7 +73,8 @@ test('serveur ancien (404), jeton refusé (401), autre refus : code 1 et la rais
   for (const [options, message] of [
     [{}, "ce serveur ne propose pas encore la page de l'apprenant"],
     [{ pageLink: { status: 401 } }, 'jeton refusé : relance npx lab join'],
-    [{ pageLink: { status: 410 } }, 'page refusée (HTTP 410)']
+    [{ pageLink: { status: 410 } }, "session terminée : ta page n'est plus disponible"],
+    [{ pageLink: { status: 500 } }, 'page refusée (HTTP 500)']
   ]) {
     const other = await startFakeEndpoint(options);
     try {
