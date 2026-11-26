@@ -110,7 +110,8 @@ test('catalog : la forme attendue par create-session, avec la séance', async ()
       id: 'demo',
       title: 'Lab de démonstration',
       seance: 'Séance 0 · Démonstration',
-      steps: [{ id: 'one', title: 'Une étape', checks: [{ id: 'typename', label: '__typename répond' }, { id: 'always-fails', label: 'un check qui échoue' }], hasPrediction: true, points: 100 }]
+      duration: 10, // « 10 min » dans son index.mjs
+      steps: [{ id: 'one', title: 'Une étape', checks: [{ id: 'typename', label: '__typename répond' }, { id: 'always-fails', label: 'un check qui échoue' }], hasPrediction: true, points: 100, hints: 3 }]
     }]
   });
 });

@@ -6,6 +6,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { formation } from './config.mjs';
 import { BUILTIN_DIR, BUILTIN_IDS, BUILTIN_SEANCE, isBuiltin, reservedMessage } from './builtin.mjs';
+import { parseDuration } from './duration.mjs';
 import { DEFAULT_STEP_POINTS } from './points.mjs';
 
 const SLUG = /^[a-z0-9][a-z0-9-]{0,63}$/;
@@ -118,16 +119,23 @@ export async function describeLab(id, f = formation()) {
 }
 
 // Le catalogue publié comme formation ou passé à create-session : les labs intégrés en séance 0, puis ceux du manifeste, dans l'ordre.
+// Un lab porte sa durée prévue en minutes quand son texte est compris ; chaque étape, son nombre d'indices.
+// warnings : les labs dont le texte de durée n'a pas été compris, à dire à la publication.
 export async function catalog(f = formation()) {
   const labs = [];
+  const warnings = [];
   for (const { id } of catalogLabs(f)) {
     const lab = await loadLab(id, f);
     const steps = [];
     for (const stepId of lab.steps) {
       const step = await loadStep(lab, stepId);
-      steps.push({ id: step.id, title: step.title, checks: step.checks.map((c) => ({ id: c.id, label: c.label })), hasPrediction: Boolean(step.prediction), points: step.points });
+      steps.push({ id: step.id, title: step.title, checks: step.checks.map((c) => ({ id: c.id, label: c.label })), hasPrediction: Boolean(step.prediction), points: step.points, hints: step.hints.length });
     }
-    labs.push({ id: lab.id, title: lab.title, seance: lab.seance, steps });
+    const duration = parseDuration(lab.duration);
+    if (lab.duration && duration === null) {
+      warnings.push(`${lab.id} : durée « ${lab.duration} » non comprise, le lab est publié sans durée prévue (exemples : 20 min, 1 h 30)`);
+    }
+    labs.push({ id: lab.id, title: lab.title, seance: lab.seance, ...(duration === null ? {} : { duration }), steps });
   }
-  return { labs };
+  return { labs, warnings };
 }

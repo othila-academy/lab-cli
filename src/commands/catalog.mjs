@@ -8,7 +8,8 @@ import { formatCatalog } from '../sheet.mjs';
 export async function run({ flags, io }) {
   if (flags.publish) return publish({ flags, io });
   if (flags.json || !io.isTTY) {
-    io.out(JSON.stringify(await catalog(), null, 2));
+    const { labs } = await catalog();
+    io.out(JSON.stringify({ labs }, null, 2));
     return 0;
   }
   const f = formation();
@@ -35,7 +36,9 @@ async function publish({ flags, io }) {
   }
   const f = formation(); // le manifeste garantit id et title ; son absence est rendue en code 3 par main
   const endpoint = flags.endpoint ? String(flags.endpoint) : endpointUrl();
-  const { labs } = await catalog(f);
+  const { labs, warnings } = await catalog(f);
+  // Une durée non comprise n'empêche pas de publier : le lab part sans durée prévue, et on le dit.
+  for (const warning of warnings) io.err(warning);
   let res;
   try {
     res = await publishFormation({ endpoint, key, formation: { id: f.id, title: f.title }, catalog: labs });
