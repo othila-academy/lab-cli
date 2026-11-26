@@ -1,7 +1,7 @@
 // La durée prévue d'un lab : son index.mjs la donne en texte (« 20 min », « 1 h 30 »), le catalogue publié la
 // porte en minutes. Un texte qui n'est pas compris donne null : le lab est publié sans durée prévue.
-const MINUTES = /^(\d+)\s*(?:min|minutes?)$/;
-const HOURS = /^(\d+)\s*(?:h|heures?)(?:\s*(\d{1,2})(?:\s*(?:min|minutes?))?)?$/;
+const MINUTES = /^(\d+)\s*(?:mn|mins?|minutes?)$/;
+const HOURS = /^(\d+)\s*(?:h|heures?)(?:\s*(\d{1,2})(?:\s*(?:m|mn|mins?|minutes?))?)?$/;
 export const MAX_DURATION_MINUTES = 600; // borne du catalogue côté serveur
 
 export function parseDuration(text) {

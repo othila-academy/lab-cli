@@ -9,7 +9,7 @@ import { startFakeEndpoint } from '../test-helpers/fake-endpoint.mjs';
 import { captureIo } from '../test-helpers/io.mjs';
 
 test('parseDuration : minutes, heures, heures et minutes', () => {
-  for (const [text, minutes] of [['20 min', 20], ['20min', 20], ['45 minutes', 45], ['1 minute', 1], ['1 h', 60], ['1h', 60], ['2 heures', 120], ['1 heure', 60], ['1 h 30', 90], ['1h30', 90], ['1 H 30 MIN', 90], ['  1 h  05 ', 65], ['10 h', 600]]) {
+  for (const [text, minutes] of [['20 min', 20], ['20min', 20], ['45 minutes', 45], ['1 minute', 1], ['1 h', 60], ['1h', 60], ['2 heures', 120], ['1 heure', 60], ['1 h 30', 90], ['1h30', 90], ['1 H 30 MIN', 90], ['  1 h  05 ', 65], ['10 h', 600], ['20 mn', 20], ['45 mins', 45], ['1h30m', 90], ['1 h 30 mn', 90]]) {
     assert.equal(parseDuration(text), minutes, text);
   }
 });

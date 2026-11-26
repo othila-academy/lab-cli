@@ -206,11 +206,11 @@ Cette section décrit ce que le serveur calcule à partir des évènements. Elle
 
 **Progrès.** Un `check.completed` dont le nombre de `passed` dépasse strictement celui du précédent `check.completed` de la même étape et du même apprenant ; le premier run compte comme progrès si `passed` n'est pas vide. Le passage à `vert` compte toujours.
 
-**Blocage.** Une étape ni `vert` ni `soumis` est bloquée si l'un des deux seuils est atteint : nombre d'indices révélés sur l'étape ≥ `hintLevelForBlocked` (défaut 2), ou `now − lastProgressAt ≥ minutesWithoutProgress` (défaut 10), `lastProgressAt` étant le dernier progrès ou, à défaut, le premier évènement de l'étape. `blockedSince` est le plus ancien des deux déclencheurs. L'écran trie par `now − blockedSince` décroissant.
+**Blocage.** Une étape ni `vert` ni `soumis` est bloquée si l'un des deux seuils est atteint : nombre d'indices révélés sur l'étape ≥ `hintLevelForBlocked` (défaut 2), ou `now − lastProgressAt ≥ minutesWithoutProgress` (défaut 10), `lastProgressAt` étant le dernier progrès ou, à défaut, le premier évènement de l'étape. `blockedSince` est le plus ancien des deux déclencheurs. L'écran trie par durée active de blocage décroissante (voir « Temps actif »).
 
 **Étape courante.** Celle du dernier évènement de l'apprenant portant un `lab` et une étape.
 
-**Dernier signe de vie.** `lastSeenAt` est le plus grand `effectiveAt` de l'apprenant ; « silencieux depuis » vaut `now − lastSeenAt`.
+**Dernier signe de vie.** `lastSeenAt` est le plus grand `effectiveAt` de l'apprenant ; « silencieux depuis » vaut le temps actif écoulé depuis `lastSeenAt` (voir « Temps actif »).
 
 **Hors ligne reconstitué.** Pour une session réelle seulement : tout évènement dont `receivedAt − at` dépasse 60 secondes définit un intervalle `[at, receivedAt]` affiché comme période travaillée hors ligne ; les intervalles qui se chevauchent sont fusionnés. Pour une session simulée, cette reconstitution est désactivée, puisque `at` y est virtuel.
 

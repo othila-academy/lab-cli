@@ -89,7 +89,7 @@ export const objectives = [
 ];
 ```
 
-`duration` est la durée prévue du lab. Elle s'affiche telle quelle dans la fiche, et `lab catalog --publish` la publie en minutes pour que le formateur compare le prévu au réel : `20 min`, `45 minutes`, `1 h`, `1 h 30` et `1h30` sont compris, de 1 minute à 10 heures. Un autre texte (« une petite heure ») n'empêche pas de publier : le lab part sans durée prévue, et la commande le signale.
+`duration` est la durée prévue du lab. Elle s'affiche telle quelle dans la fiche, et `lab catalog --publish` la publie en minutes pour que le formateur compare le prévu au réel : `20 min`, `20 mn`, `45 minutes`, `1 h`, `1 h 30` et `1h30` sont compris, de 1 minute à 10 heures. Un autre texte (« une petite heure ») n'empêche pas de publier : le lab part sans durée prévue, et la commande le signale.
 
 L'identifiant du lab est le nom du dossier : minuscules, chiffres et tirets. Seuls `title` et `steps` sont obligatoires, mais la fiche affichée à l'apprenant par `lab start` et `lab show` vient des autres champs.
 
