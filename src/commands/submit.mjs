@@ -3,7 +3,8 @@ import { applySubmit } from '../points.mjs';
 import { totals } from '../totals.mjs';
 import { listLabs, loadLab, loadStep } from '../labs.mjs';
 import { createReporter, describeFlush } from '../reporter.mjs';
-import { touchStep, voiceAfterFlush } from '../voice.mjs';
+import { askFeedback, sendFeedback } from '../feedback.mjs';
+import { loadVoice, saveVoice, touchStep, voiceAfterFlush } from '../voice.mjs';
 
 const USAGE = 'usage : lab submit <lab> <étape> [--text EXPLICATION]';
 const MAX_LENGTH = 2000;
@@ -74,6 +75,18 @@ export async function run({ positionals: [labId, stepId], flags, io }) {
   } else {
     io.out(`Lab terminé. Commite ton travail : git add -A && git commit -m "lab ${lab.id}"`);
     io.out('Lab suivant : npx lab catalog, puis npx lab start <lab>');
+    // La question d'avis, une seule fois par lab, quand la session l'a activée et qu'un humain est au clavier.
+    voiceAfterFlush(io, config, flush);
+    const voice = config ? loadVoice(config.session) : null;
+    if (voice && io.isTTY && flags.text === undefined && !flags['no-report'] && voice.feedbackEnabled === true && voice.rated[lab.id] === undefined) {
+      io.out('Ton avis sur ce lab (Entrée pour passer)');
+      const answer = await askFeedback(io);
+      if (answer) await sendFeedback(io, config, lab.id, answer);
+      else {
+        voice.rated[lab.id] = 'passe';
+        saveVoice(config.session, voice);
+      }
+    }
   }
   // Le retour du formateur vient après tout le reste de la sortie.
   voiceAfterFlush(io, config, flush);
