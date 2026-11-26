@@ -1,13 +1,17 @@
 import { copyFileSync, existsSync, mkdirSync } from 'node:fs';
 import path from 'node:path';
-import { legacyLocalFiles, sandboxDir } from '../config.mjs';
+import { legacyLocalFiles, loadSession, sandboxDir } from '../config.mjs';
 import { describeLab, loadLab } from '../labs.mjs';
+import { createReporter, describeFlush } from '../reporter.mjs';
 import { formatSheet } from '../sheet.mjs';
+import { voiceAfterFlush } from '../voice.mjs';
 
-const USAGE = 'usage : lab start <lab>';
+const USAGE = 'usage : lab start <lab> [--no-report]';
 
 // Démarrer un lab, c'est lire sa fiche et préparer son gabarit : l'apprenant reste sur sa branche, sur son code.
-export async function run({ positionals: [labId], io }) {
+// C'est aussi le départ du lab pour le formateur (lab.started, contrat 4.11) : sans lui, le temps passé sur un lab
+// n'est pas mesurable.
+export async function run({ positionals: [labId], flags = {}, io }) {
   if (!labId) throw new Error(USAGE);
   const lab = await loadLab(labId);
 
@@ -34,5 +38,14 @@ export async function run({ positionals: [labId], io }) {
     io.out('');
   }
   for (const line of formatSheet(await describeLab(lab.id))) io.out(line);
+
+  if (flags['no-report']) return 0;
+  const config = loadSession();
+  const reporter = createReporter({ config });
+  reporter.record('lab.started', { lab: lab.id, step: null, payload: {} });
+  const flush = await reporter.flush();
+  io.out(describeFlush(flush, reporter.connected));
+  // Les retours du serveur (demande d'aide vue) ; jamais de question d'avis ici.
+  voiceAfterFlush(io, config, flush);
   return 0;
 }

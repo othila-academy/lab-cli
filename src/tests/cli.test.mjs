@@ -27,7 +27,7 @@ test('--help : le parcours de la chaîne de labs, dans l’ordre où l’apprena
   const positions = order.map((c) => help.indexOf(`  ${c} `));
   assert.ok(positions.every((p) => p >= 0), `commandes absentes : ${order.filter((_, i) => positions[i] < 0).join(', ')}`);
   assert.deepEqual([...positions].sort((a, b) => a - b), positions);
-  assert.match(help, /lab start <lab> +afficher la fiche d'un lab et préparer son gabarit/);
+  assert.match(help, /lab start <lab> \[--no-report\] +afficher la fiche d'un lab et préparer son gabarit/);
   assert.match(help, /lab replay .* rejouer les labs sur la chaîne base → solution\/<lab> \(formateur\)/);
   assert.doesNotMatch(help, /depuis son tag/);
 });

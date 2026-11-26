@@ -7,7 +7,7 @@ export const USAGE = `othila-lab · commande lab
   lab env                                                                   vérifier l'environnement
   lab tutoriel [dossier]                                                    prendre la commande en main, hors de tout cours (lab-tutoriel par défaut)
   lab init [--branch NOM]                                                   créer ta branche de projet depuis le départ du cours
-  lab start <lab>                                                           afficher la fiche d'un lab et préparer son gabarit
+  lab start <lab> [--no-report]                                             afficher la fiche d'un lab et préparer son gabarit
   lab show <lab> [étape]                                                    afficher la fiche : contexte, objectifs, consignes
   lab check <lab> [étape] [--url URL] [--answer RÉPONSE] [--json] [--no-report]
   lab hint <lab> <étape> [--yes]                                            révéler l'indice suivant (son coût est annoncé)
