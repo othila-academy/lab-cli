@@ -21,6 +21,7 @@ test('le paquet tel que npm le construirait ne contient que le contenu admis', (
   const files = packedFiles(execFileSync('npm', ['pack', '--dry-run', '--json'], { cwd: cli, encoding: 'utf8' }));
   assert.ok(files.includes('bin/lab.mjs') && files.includes('src/cli.mjs'), 'le code est bien dans le paquet');
   assert.ok(files.includes('contrat/exemples/check.completed.json') && files.includes('points/exemples.json'), 'contrat et points sont dans le paquet');
+  for (const type of ['help.requested', 'help.cancelled', 'feedback.submitted']) assert.ok(files.includes(`contrat/exemples/${type}.json`), `${type} est dans le paquet`);
   assert.ok(['index.mjs', 'carnet.mjs', 'carnet.json', 'machine.mjs'].every((f) => files.includes(`labs/prise-en-main/${f}`)), 'le tutoriel est dans le paquet');
   assert.deepEqual(unexpectedFiles(files), []);
 });

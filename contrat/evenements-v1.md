@@ -17,6 +17,15 @@
 - `POST /api/events`, corps JSON : un tableau de 1 à 500 évènements, 1 Mio au plus.
 - En-tête `Authorization: Bearer <jeton>`. Jeton apprenant, obtenu par `POST /api/sessions/:code/join`, ou clé formateur.
 - Réponse `200` : `{ "accepted": ["<id>", …], "rejected": [{ "id": "<id>", "reason": "<motif>" }, …] }`. Un id déjà connu est compté dans `accepted`.
+- Avec un jeton apprenant, la réponse `200` porte en plus un champ optionnel `learner`, le retour du serveur vers le terminal :
+
+  ```json
+  { "accepted": ["…"], "rejected": [],
+    "learner": { "feedbackEnabled": true,
+                 "help": { "state": "pending", "requestedAt": "…", "acknowledgedAt": null } } }
+  ```
+
+  `feedbackEnabled` dit si la session demande un avis sur chaque lab. `help` vaut `null` sans demande d'aide ouverte ; `state` vaut `pending` ou `acknowledged`. Un producteur qui ne connaît pas ce champ l'ignore. Le même objet est rendu par `GET /api/me` (jeton apprenant), pour une commande qui n'a rien à envoyer, et par la réponse qui remet son jeton au terminal (`POST /api/sessions/:code/join`, `GET /api/pairings/:id`). Sa forme est tenue par l'ADR-0007 du dépôt othila-lab.
 - `400` corps illisible, tableau vide ou trop long ; `401` jeton invalide ; `404` session inconnue ; `413` corps trop gros ; `503` base indisponible. Dans tous ces cas le producteur **conserve** le lot et réessaie plus tard.
 - Le reporter ne retire de son outbox que les ids présents dans `accepted` ou `rejected`. Un rejet est définitif : le reporter le journalise localement et n'insiste pas.
 
@@ -26,14 +35,25 @@
 |---|---|---|
 | `schema` | string | exactement `othila-lab/1` |
 | `id` | string | UUID v4, unique par évènement, clé d'idempotence |
-| `type` | string | un des sept types de la section 4 |
+| `type` | string | un des dix types de la section 4 |
 | `session` | string | code de session, `^[A-Z0-9][A-Z0-9-]{2,31}$` |
 | `learner` | string | identifiant apprenant émis par le serveur, UUID |
-| `lab` | string ou null | slug `^[a-z0-9][a-z0-9-]{0,63}$` ; `null` pour `session.joined` et `env.checked`, obligatoire pour les autres types |
-| `step` | string ou null | même slug, mêmes règles que `lab` |
+| `lab` | string ou null | slug `^[a-z0-9][a-z0-9-]{0,63}$`, selon le type (tableau ci-dessous) |
+| `step` | string ou null | même slug, selon le type |
 | `at` | string | date ISO 8601 avec fuseau, horloge du producteur |
 | `source` | string | `reporter` ou `simulator` |
 | `payload` | object | selon le type, section 4 |
+
+**`lab` et `step` selon le type.**
+
+| Type | `lab` | `step` |
+|---|---|---|
+| `session.joined`, `env.checked`, `help.cancelled` | `null` | `null` |
+| `help.requested` | renseigné, ou `null` | renseigné si `lab` l'est, `null` sinon |
+| `feedback.submitted` | renseigné | `null` |
+| les autres types | renseigné | renseigné |
+
+Un `lab` ou un `step` présent là où il doit être nul est rejeté en `lab_forbidden` ; absent là où il est attendu, en `lab_required`.
 
 **Autorisation.** Avec un jeton apprenant, `learner` doit être l'apprenant du jeton et `source` doit valoir `reporter`. Avec la clé formateur, `source` doit valoir `simulator` et la session doit être marquée `simulated`.
 
@@ -128,6 +148,33 @@ C'est l'exception au principe 1 : l'évènement ne rapporte pas un fait mais l'�
 
 Règle : le serveur **ignore** un `step.restored` sur une étape qui a déjà un évènement pour cet apprenant. Le direct prime, et rejoindre deux fois ne change rien.
 
+### 4.8 `help.requested` (0.14.0)
+
+Quand : à chaque `lab aide`.
+
+| Champ | Type | Règle |
+|---|---|---|
+| `text` | string, optionnel | 1 à 280 caractères |
+
+`lab` et `step` sont ceux de l'étape sur laquelle l'apprenant demande de l'aide. Ils valent tous deux `null` s'il n'a encore touché aucune étape.
+
+### 4.9 `help.cancelled` (0.14.0)
+
+Quand : à `lab aide --annuler`. `lab` et `step` sont nuls.
+
+Payload : `{}`. Sans demande ouverte, le serveur l'accepte et l'ignore.
+
+### 4.10 `feedback.submitted` (0.14.0)
+
+Quand : quand l'apprenant donne une note à un lab, à la fin du lab ou par `lab avis`.
+
+| Champ | Type | Règle |
+|---|---|---|
+| `rating` | integer | de 1 à 5 |
+| `comment` | string, optionnel | 1 à 1000 caractères |
+
+`lab` est obligatoire et `step` vaut `null` : l'avis porte sur le lab entier. L'étape atteinte par l'apprenant n'est pas envoyée, le serveur la dérive. Le serveur accepte un avis même si la session n'a pas activé les avis : c'est la commande `lab` qui s'abstient de demander.
+
 ## 5. Validation et ordre
 
 - Le serveur enregistre dans l'ordre d'arrivée. La dérivation trie par `effectiveAt = min(at, receivedAt)`, puis par `receivedAt`. Un `at` dans le futur est ainsi ramené à l'heure de réception, pas rejeté.
@@ -167,6 +214,10 @@ Cette section décrit ce que le serveur calcule à partir des évènements. Elle
 
 **Étape rattrapée (0.13.0).** Un `step.restored` appliqué donne à l'étape l'état rapporté : vert, en échec avec `passed / total`, ou une activité sans check pour `aucun`. `submitted` la rend `soumis`, avec l'état rapporté, sans entrée dans les explications. `hintLevel` compte comme des indices révélés, seuil de blocage compris, et `acquiredHintLevel` fixe les points. Son `at` sert de premier évènement, de dernier progrès, de dernier run et, pour une étape verte, de premier vert : une étape rattrapée en échec devient bloquée au bout de `minutesWithoutProgress` après le `join`. L'étape courante devient la dernière étape rattrapée, donc la plus avancée dans le catalogue. Une étape rattrapée en échec ne connaît pas ses checks en échec : elle n'alimente pas le signal collectif tant qu'un `check.completed` ne l'a pas remplacée. Dans l'export, la durée jusqu'au vert reste vide pour une étape qui a commencé par un rattrapage. Une étape acquise (`acquiredHintLevel` non nul) compte comme répondue même si `submitted` est faux, la soumission ayant été rouverte par un nouveau check sur le poste.
 
+**Demande d'aide (0.14.0).** Par apprenant, au plus une demande ouverte. Elle s'ouvre au premier `help.requested` ; un `help.requested` suivant, tant qu'elle est ouverte, en remplace le texte et l'étape sans changer son heure de début. Elle est en attente, puis prise en charge quand le formateur l'a marquée ; un nouveau `help.requested` après la prise en charge la remet en attente. Elle se ferme quand l'apprenant l'annule (`help.cancelled`), quand l'étape demandée passe au vert après la demande (un `check.completed` sans échec sur cette étape), quand le formateur la marque résolue, ou à la clôture de la session. Une demande sans étape ne se ferme pas sur un check. Une demande fermée ne se rouvre pas. La demande n'a aucun effet sur les points, le blocage, le progrès ni le signal collectif ; un `help.requested` n'est pas une activité sur l'étape, mais il compte pour l'étape courante et, comme `help.cancelled` et `feedback.submitted`, pour le dernier signe de vie.
+
+**Avis (0.14.0).** Par apprenant et par lab, le dernier `feedback.submitted` fait foi. Un apprenant a une **activité** sur une étape quand il y a lancé un check, révélé un indice, donné une prédiction ou soumis une explication, ou quand l'étape lui a été rattrapée. Un lab est **commencé** quand l'une de ses étapes a une activité, **fini** quand toutes ses étapes sont soumises ou acquises. Pour chaque avis le serveur dérive, à l'instant de l'avis, si le lab est fini et, sinon, la dernière étape du lab, dans l'ordre du catalogue, où l'apprenant a une activité.
+
 **Points (0.6.0).** Une étape est acquise à la première `answer.submitted` dont le dernier `check.completed` précédent n'a aucun échec ; ses points valent la valeur de l'étape au catalogue (100 par défaut) diminuée de 10, 25 ou 50 % selon le plus haut `hint.revealed.level` antérieur, arrondis à l'entier inférieur. Règle et exemples : [`points/regle.md`](../points/regle.md), [`points/exemples.json`](../points/exemples.json). Aucun changement normatif.
 
 ## 7. Évolution
@@ -178,6 +229,7 @@ Cette section décrit ce que le serveur calcule à partir des évènements. Elle
 
 ## 8. Historique
 
+- **26 novembre 2026, version 0.14.0 du paquet.** Sections 4.8 à 4.10 : trois types, `help.requested`, `help.cancelled` et `feedback.submitted` ; section 3 : la règle de `lab` et `step` par type ; section 2 : le champ optionnel `learner` de la réponse ; section 6 : la demande d'aide et les avis. Un serveur antérieur rejette ces types en `unknown_type` sans fausser le tableau, la version reste donc `othila-lab/1` (section 7).
 - **28 octobre 2026, version 0.13.0 du paquet.** Section 4.7 : nouveau type `step.restored`, envoyé au `lab join` ; section 1 : son exception au principe 1 ; section 6 : l'étape rattrapée. Un serveur antérieur le rejette en `unknown_type` sans fausser le tableau, la version reste donc `othila-lab/1` (section 7).
 - **10 octobre 2026.** Le contrat et ses exemples rejoignent le dépôt public `othila-academy/lab-cli` et sont publiés dans le paquet `@othila-academy/lab` (0.7.0). Aucun changement de format ; la version reste `othila-lab/1`.
 - **7 octobre 2026, version 0.6.0 du paquet.** Section 6 : dérivation des points (informative). Aucun changement de format ; la version reste `othila-lab/1`.
