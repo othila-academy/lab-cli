@@ -83,7 +83,7 @@ Dans `package.json`, un raccourci : `"lab": "lab"`. L'apprenant lance alors `npm
 | `lab env` | Node, registre npm, endpoint, git, proxy | 0 si les trois premiers passent, 1 sinon |
 | `lab tutoriel [dossier]` | hors de tout cours : crée un dossier (`lab-tutoriel` par défaut) où jouer le tutoriel `prise-en-main` ; ensuite `npm install` puis `npx lab start prise-en-main` ; refusé dans le dépôt d'un cours, où `npx lab start prise-en-main` suffit | 0, 1 dossier existant ou dépôt de cours |
 | `lab init [--branch NOM]` | une fois, au début du cours : crée ta branche (`my-project` par défaut) depuis `base`, y apporte les labs de `main` (comme `lab update`) et les affiche ; refuse un arbre modifié, un `base` introuvable ou une branche existante | 0, 1 refus, 3 usage |
-| `lab start <lab>` | fiche du lab et gabarit du check apprenant s'il manque ; ne change pas de branche | 0, 1 ancien état local, 3 lab inconnu |
+| `lab start <lab>` | fiche du lab et gabarit du check apprenant s'il manque ; ne change pas de branche ; prévient le formateur que le lab commence (`--no-report` pour ne rien envoyer) | 0, 1 ancien état local, 3 lab inconnu |
 | `lab check <lab> [étape]` | prédiction au premier passage, puis checks | 0, 1 échec, 2 serveur injoignable |
 | `lab hint <lab> <étape> [--yes]` | indice suivant, trois niveaux ; son coût en points est annoncé et confirmé (`--yes` pour ne pas demander) | 0 |
 | `lab submit <lab> <étape>` | explication en deux phrases | 0, 3 texte vide |
@@ -124,7 +124,7 @@ Un dossier `.othila-lab/labs/<id>/` avec `index.mjs` et un module par étape, in
 // .othila-lab/labs/<id>/index.mjs
 export const title = 'Le problème N+1';
 export const steps = ['observe', 'fix'];
-export const duration = '45 min';                          // facultatif
+export const duration = '45 min';                          // facultatif ; « 20 min », « 1 h », « 1 h 30 » sont publiés en minutes
 export const summary = `Le contexte ou le scénario, en quelques lignes.`;   // facultatif
 export const objectives = ['ce que l\'apprenant saura faire', '…'];       // facultatif
 export const mine = { template: 'mine.template.mjs', target: 'packages/server-js/test/<id>-mine.check.mjs' };   // si l'apprenant écrit un check : gabarit dans le dossier du lab, cible relative à la racine du dépôt, un module .mjs ou .js
