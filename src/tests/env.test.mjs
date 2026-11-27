@@ -84,3 +84,17 @@ test('Node 20 est refusé, Node 22 accepté : le plancher du paquet', async () =
   const [floor] = await runEnvChecks({ endpoint: 'https://127.0.0.1:1', version: 'v22.0.0', timeoutMs: 200 });
   assert.equal(floor.ok, true);
 });
+
+test("un proxy avec identifiant et mot de passe : l'adresse est rapportée sans eux", async () => {
+  const saved = process.env.HTTPS_PROXY;
+  process.env.HTTPS_PROXY = 'http://jdupont:motdepasse@proxy.ecole:3128';
+  try {
+    const checks = await runEnvChecks({ endpoint: 'https://127.0.0.1:1', timeoutMs: 500 });
+    const detail = checks.find((c) => c.id === 'proxy').detail;
+    assert.equal(detail, 'proxy détecté : http://proxy.ecole:3128/');
+    assert.doesNotMatch(JSON.stringify(checks), /jdupont|motdepasse/);
+  } finally {
+    if (saved === undefined) delete process.env.HTTPS_PROXY;
+    else process.env.HTTPS_PROXY = saved;
+  }
+});

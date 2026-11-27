@@ -20,6 +20,13 @@ async function probe(url, timeoutMs) {
   }
 }
 
+function withoutCredentials(url) {
+  const shown = new URL(url.href);
+  shown.username = '';
+  shown.password = '';
+  return shown.href;
+}
+
 export async function runEnvChecks({ endpoint, registryUrl = process.env.OTHILA_LAB_REGISTRY_URL ?? DEFAULT_REGISTRY, timeoutMs = 5000, version = process.version } = {}) {
   const major = Number(version.replace(/^v/, '').split('.')[0]);
   const checks = [];
@@ -45,7 +52,9 @@ export async function runEnvChecks({ endpoint, registryUrl = process.env.OTHILA_
   checks.push({ id: 'git', ok: gitVersion !== null, detail: clip(gitVersion ?? 'git introuvable') });
 
   const proxy = proxyFor(new URL(endpoint));
-  checks.push({ id: 'proxy', ok: true, detail: clip(proxy ? `proxy détecté : ${proxy.href}` : 'aucun proxy') });
+  // L'adresse du proxy part au formateur et reste dans les évènements : jamais avec l'identifiant et le mot de
+  // passe qu'elle peut porter (http://prenom:secret@proxy…).
+  checks.push({ id: 'proxy', ok: true, detail: clip(proxy ? `proxy détecté : ${withoutCredentials(proxy)}` : 'aucun proxy') });
 
   return checks;
 }
