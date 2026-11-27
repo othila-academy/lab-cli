@@ -1,5 +1,6 @@
 import { test, before, after, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
+import { rmSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { main } from '../cli.mjs';
 import { clean, messageHeader, showPushed, wrap } from '../messages.mjs';
@@ -163,8 +164,10 @@ test('une réponse à la demande d aide remplace la ligne « Le formateur a vu t
   assert.ok(!next.io.lines.some((l) => l.includes('Le formateur a vu ta demande')), 'et elle ne revient pas ensuite');
 });
 
-test('hint, submit, env, start, aide et join affichent le message eux aussi', async () => {
+test('hint, submit, env, start, aide et join affichent le message eux aussi', async (t) => {
   const commands = [['hint', 'demo', 'one', '--yes'], ['submit', 'demo', 'one', '--text', 'parce que'], ['env'], ['start', 'demo'], ['aide', 'je bloque'], ['join', '--session', SESSION, '--email', 'a@x.fr', '--name', 'Ada', '--endpoint', endpoint.url]];
+  // lab join pose un .gitignore à la racine du cours : ici celle des fixtures, qu'on laisse comme on l'a trouvée.
+  t.after(() => rmSync(fileURLToPath(new URL('../fixtures/cours/.othila-lab/.gitignore', import.meta.url)), { force: true }));
   for (const argv of commands) {
     const voice = loadVoice(SESSION);
     voice.shownMessages = [];

@@ -7,7 +7,7 @@ import http from 'node:http';
 // learner : objet, ou fonction des évènements du lot, ajouté à la réponse de /api/events ; il est aussi rendu par GET /api/me (meStatus, 200 par défaut).
 // pageLink : { status?, body? } pour POST /api/page/links (201 et un lien par défaut) ; absent, la route répond 404.
 // pairing : { created?, createStatus?, polls: [{ status, body }] } pour POST /api/pairings et GET /api/pairings/p-1 ; le dernier poll se répète.
-export function startFakeEndpoint({ reject = () => null, status = 200, health = true, join = 'ok', delayMs = 0, sessionStatus = 201, boardSimulated = true, formationStatus = 201, pairing = null, learner, meStatus = 200, pageLink = null } = {}) {
+export function startFakeEndpoint({ reject = () => null, status = 200, health = true, join = 'ok', delayMs = 0, sessionStatus = 201, boardSimulated = true, formationStatus = 201, pairing = null, learner, meStatus = 200, pageLink = null, messages } = {}) {
   const batches = [];
   const sessions = [];
   const joins = [];
@@ -60,6 +60,11 @@ export function startFakeEndpoint({ reject = () => null, status = 200, health = 
         meCalls += 1;
         if (learner === undefined) return send(404, { error: 'route inconnue' });
         return send(meStatus, meStatus === 200 ? { learner: learnerOf([]) } : { error: 'simulé' });
+      }
+      // messages : tableau, ou fonction, rendu par GET /api/me/messages ; absent, la route répond 404 (serveur ancien).
+      if (req.method === 'GET' && req.url === '/api/me/messages') {
+        if (messages === undefined) return send(404, { error: 'route inconnue' });
+        return send(200, { messages: typeof messages === 'function' ? messages() : messages });
       }
       if (req.method === 'POST' && req.url === '/api/page/links') {
         pageLinks.push(req.headers.authorization ?? null);
