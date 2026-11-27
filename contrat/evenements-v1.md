@@ -25,7 +25,19 @@
                  "help": { "state": "pending", "requestedAt": "…", "acknowledgedAt": null } } }
   ```
 
-  `feedbackEnabled` dit si la session demande un avis sur chaque lab. `help` vaut `null` sans demande d'aide ouverte ; `state` vaut `pending` ou `acknowledged`. Un producteur qui ne connaît pas ce champ l'ignore. Le même objet est rendu par `GET /api/me` (jeton apprenant), pour une commande qui n'a rien à envoyer, et par la réponse qui remet son jeton au terminal (`POST /api/sessions/:code/join`, `GET /api/pairings/:id`). Sa forme est tenue par l'ADR-0007 du dépôt othila-lab.
+  `feedbackEnabled` dit si la session demande un avis sur chaque lab. `help` vaut `null` sans demande d'aide ouverte ; `state` vaut `pending` ou `acknowledged`. Un producteur qui ne connaît pas ce champ l'ignore.
+
+  Depuis la 0.17.0, `learner` porte deux champs de plus, optionnels eux aussi :
+
+  ```json
+  { "learner": { "feedbackEnabled": true, "help": null,
+                 "messages": [ { "id": "…", "at": "…", "kind": "group", "text": "Reprise à 11 h." } ],
+                 "feedbackRequestedAt": null } }
+  ```
+
+  `messages` : les messages du formateur à afficher à cet apprenant, du plus ancien au plus récent. Un message y figure tant qu'il n'est ni affiché (section 4.12), ni retiré, ni vieux de plus de douze heures. `kind` vaut `group` (au groupe), `direct` (à lui seul) ou `help-reply` (réponse à sa demande d'aide). Le texte fait 1 à 500 caractères, sauts de ligne compris, sans mise en forme : le producteur en retire les caractères de contrôle avant de l'afficher. `feedbackRequestedAt` : l'heure de la dernière demande d'avis du formateur, `null` s'il n'y en a pas ou si les avis sont coupés.
+
+  `GET /api/me/messages` (jeton apprenant) rend `{ "messages": [ { "id", "at", "kind", "text", "displayedAt" } ] }` : tous ses messages non retirés de la session, affichés ou non, périmés ou non. C'est ce que lit `lab messages`. Le même objet est rendu par `GET /api/me` (jeton apprenant), pour une commande qui n'a rien à envoyer, et par la réponse qui remet son jeton au terminal (`POST /api/sessions/:code/join`, `GET /api/pairings/:id`). Sa forme est tenue par l'ADR-0007 du dépôt othila-lab.
 - `400` corps illisible, tableau vide ou trop long ; `401` jeton invalide ; `404` session inconnue ; `413` corps trop gros ; `503` base indisponible. Dans tous ces cas le producteur **conserve** le lot et réessaie plus tard.
 - Le reporter ne retire de son outbox que les ids présents dans `accepted` ou `rejected`. Un rejet est définitif : le reporter le journalise localement et n'insiste pas.
 
@@ -48,7 +60,7 @@
 
 | Type | `lab` | `step` |
 |---|---|---|
-| `session.joined`, `env.checked`, `help.cancelled` | `null` | `null` |
+| `session.joined`, `env.checked`, `help.cancelled`, `message.displayed` | `null` | `null` |
 | `help.requested` | renseigné, ou `null` | renseigné si `lab` l'est, `null` sinon |
 | `feedback.submitted`, `lab.started` | renseigné | `null` |
 | les autres types | renseigné | renseigné |
@@ -183,6 +195,18 @@ Payload : `{}`.
 
 C'est le départ d'un lab : sans lui, le temps passé sur un lab n'est pas mesurable. À lui seul il ne fait pas d'un lab un lab commencé (section 6) : il compte comme signe de vie, et ne change ni l'étape courante, ni le progrès, ni les points.
 
+### 4.12 `message.displayed` (0.17.0)
+
+Quand : chaque fois que le poste affiche un message du formateur pour la première fois, qu'il ait été poussé dans `learner.messages` ou lu par `lab messages`. `lab` et `step` valent `null`.
+
+Payload :
+
+| Champ | Type | Description |
+|---|---|---|
+| `messageId` | string, uuid | l'identifiant du message affiché |
+
+C'est l'accusé d'affichage : tant qu'il n'est pas arrivé, le serveur représente le message, et le poste, qui retient ce qu'il a affiché, ne le montre pas deux fois. Il part par la boîte d'envoi, donc au plus tard à la commande suivante. Le serveur ne le rejette jamais à cause du message visé : un identifiant inconnu, retiré, ou adressé à un autre apprenant est accepté et ignoré. L'heure d'affichage retenue est celle du premier accusé. **Il ne compte pas comme signe de vie** (section 6) et ne change rien au tableau.
+
 ## 5. Validation et ordre
 
 - Le serveur enregistre dans l'ordre d'arrivée. La dérivation trie par `effectiveAt = min(at, receivedAt)`, puis par `receivedAt`. Un `at` dans le futur est ainsi ramené à l'heure de réception, pas rejeté.
@@ -210,7 +234,7 @@ Cette section décrit ce que le serveur calcule à partir des évènements. Elle
 
 **Étape courante.** Celle du dernier évènement de l'apprenant portant un `lab` et une étape.
 
-**Dernier signe de vie.** `lastSeenAt` est le plus grand `effectiveAt` de l'apprenant ; « silencieux depuis » vaut le temps actif écoulé depuis `lastSeenAt` (voir « Temps actif »).
+**Dernier signe de vie.** `lastSeenAt` est le plus grand `effectiveAt` de l'apprenant, `message.displayed` excepté (un poste peut afficher un message sans que personne ne soit devant) ; « silencieux depuis » vaut le temps actif écoulé depuis `lastSeenAt` (voir « Temps actif »).
 
 **Hors ligne reconstitué.** Pour une session réelle seulement : tout évènement dont `receivedAt − at` dépasse 60 secondes définit un intervalle `[at, receivedAt]` affiché comme période travaillée hors ligne ; les intervalles qui se chevauchent sont fusionnés. Pour une session simulée, cette reconstitution est désactivée, puisque `at` y est virtuel.
 
@@ -241,6 +265,7 @@ Cette section décrit ce que le serveur calcule à partir des évènements. Elle
 
 ## 8. Historique
 
+- **27 novembre 2026, version 0.17.0 du paquet.** Section 4.12 : nouveau type `message.displayed`, l'accusé d'affichage d'un message du formateur ; section 2 : `learner` gagne `messages` et `feedbackRequestedAt`, et la route `GET /api/me/messages` ; section 6 : `message.displayed` n'est pas un signe de vie. Un serveur antérieur rejette le nouveau type en `unknown_type` ; il n'envoie aucun message, donc aucun accusé ne lui parvient. La version reste `othila-lab/1`.
 - **26 novembre 2026, version 0.16.0 du paquet.** Section 4.11 : nouveau type `lab.started`, envoyé par `lab start` ; section 6 : l'étape courante est celle du dernier évènement portant un lab et une étape, le temps actif, et les champs optionnels `duration` et `hints` du catalogue. Un serveur antérieur rejette `lab.started` en `unknown_type` sans fausser le tableau, la version reste `othila-lab/1`.
 - **26 novembre 2026, version 0.14.0 du paquet.** Sections 4.8 à 4.10 : trois types, `help.requested`, `help.cancelled` et `feedback.submitted` ; section 3 : la règle de `lab` et `step` par type ; section 2 : le champ optionnel `learner` de la réponse ; section 6 : la demande d'aide et les avis. Un serveur antérieur rejette ces types en `unknown_type` sans fausser le tableau, la version reste donc `othila-lab/1` (section 7).
 - **28 octobre 2026, version 0.13.0 du paquet.** Section 4.7 : nouveau type `step.restored`, envoyé au `lab join` ; section 1 : son exception au principe 1 ; section 6 : l'étape rattrapée. Un serveur antérieur le rejette en `unknown_type` sans fausser le tableau, la version reste donc `othila-lab/1` (section 7).
