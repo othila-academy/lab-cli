@@ -72,8 +72,11 @@ export async function run({ positionals, flags, io }) {
     if (answer.ok) {
       applyLearner(voice, answer.learner);
       saveVoice(config.session, voice);
+      // La réponse écrite du formateur, s'il y en a une : c'est ce que l'apprenant attend en relançant lab aide.
+      const replied = showPushed(io, config, answer.learner) > 0 && (answer.learner.messages ?? []).some((m) => m?.kind === 'help-reply');
       if (voice.help) {
         const help = answer.learner.help;
+        if (replied && help.state === 'acknowledged') return 0; // la réponse dit déjà qu'il l'a vue
         io.out(help.state === 'acknowledged' ? `Le formateur a vu ta demande d'aide (${hhmm(help.acknowledgedAt)}).` : `Ta demande de ${hhmm(voice.help.requestedAt)} est toujours en attente.`);
         return 0;
       }

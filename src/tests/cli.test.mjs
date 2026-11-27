@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { main } from '../cli.mjs';
@@ -49,4 +50,12 @@ test('version exigée plus récente : toute commande s’arrête avec la command
     else process.env.OTHILA_LAB_ROOT = previous;
     course.cleanup();
   }
+});
+
+test("terminalIo : une question posée alors que l'entrée est fermée rend une réponse vide, la commande garde son code de sortie", () => {
+  const script = "const { terminalIo } = await import(process.argv[1]); const io = terminalIo(); const a = await io.question('Note de 1 à 5 :'); console.log('réponse=' + JSON.stringify(a) + ' tty=' + io.isTTY); process.exitCode = 7;";
+  const run = spawnSync(process.execPath, ['--input-type=module', '-e', script, new URL('../cli.mjs', import.meta.url).href], { input: '', encoding: 'utf8' });
+  assert.equal(run.status, 7, run.stderr);
+  assert.match(run.stdout, /réponse="" tty=false/);
+  assert.doesNotMatch(run.stderr, /unsettled/);
 });

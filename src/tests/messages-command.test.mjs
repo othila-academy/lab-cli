@@ -99,7 +99,7 @@ test('sans réseau, ou serveur ancien : la commande le dit, sans rien inventer',
   const unreachable = 'Les messages ne sont pas joignables pour l’instant : ils ne sont pas gardés sur ce poste.';
   writeTestSession(tmp.dir, 'http://127.0.0.1:1');
   const offline = await messages();
-  assert.equal(offline.code, 1);
+  assert.equal(offline.code, 2, 'serveur injoignable : 2, comme les autres commandes');
   assert.deepEqual(offline.io.errors, [unreachable]);
   writeTestSession(tmp.dir, old.url);
   const ancient = await messages();

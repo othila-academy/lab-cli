@@ -17,15 +17,22 @@ export async function run({ io }) {
     io.err("lab messages demande une session : lance d'abord npx lab join");
     return 3;
   }
-  let list;
+  let res;
   try {
-    const res = await getJson(`${config.endpoint}/api/me/messages`, { headers: { authorization: `Bearer ${config.token}` }, timeoutMs: 5000 });
-    if (res.status !== 200 || !Array.isArray(res.json?.messages)) throw new Error(`HTTP ${res.status}`);
-    list = res.json.messages.filter(isMessage);
+    res = await getJson(`${config.endpoint}/api/me/messages`, { headers: { authorization: `Bearer ${config.token}` }, timeoutMs: 5000 });
   } catch {
     io.err(UNREACHABLE);
+    return 2; // serveur injoignable, comme les autres commandes
+  }
+  if (res.status === 401) {
+    io.err('jeton refusé : relance `lab join`');
     return 1;
   }
+  if (res.status !== 200 || !Array.isArray(res.json?.messages)) {
+    io.err(UNREACHABLE); // serveur trop ancien, ou en panne
+    return 1;
+  }
+  const list = res.json.messages.filter(isMessage);
   if (list.length === 0) {
     io.out('Aucun message du formateur pour cette session.');
     return 0;

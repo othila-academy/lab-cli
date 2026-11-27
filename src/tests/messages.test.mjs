@@ -1,6 +1,7 @@
 import { test, before, after, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { rmSync } from 'node:fs';
+import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { main } from '../cli.mjs';
 import { clean, messageHeader, showPushed, wrap } from '../messages.mjs';
@@ -22,8 +23,17 @@ let endpoint;
 let graphql;
 let tmp;
 let learner;
+let sticky;
+const acked = new Set();
 before(async () => {
-  endpoint = await startFakeEndpoint({ learner: () => learner });
+  // Comme le vrai serveur : un message accusé n'est plus poussé (sauf si un test fige la réponse avec sticky).
+  endpoint = await startFakeEndpoint({
+    learner: (events) => {
+      for (const e of events) if (e.type === 'message.displayed') acked.add(e.payload.messageId);
+      if (!learner || !Array.isArray(learner.messages) || sticky) return learner;
+      return { ...learner, messages: learner.messages.filter((m) => !acked.has(m?.id)) };
+    }
+  });
   graphql = await startFakeGraphql();
   process.env.OTHILA_LAB_ROOT = fileURLToPath(new URL('../fixtures/cours/', import.meta.url));
 });
@@ -36,6 +46,8 @@ beforeEach(() => {
   tmp = tempLabDir();
   writeTestSession(tmp.dir, endpoint.url);
   endpoint.batches.length = 0;
+  acked.clear();
+  sticky = false;
   learner = { feedbackEnabled: false, help: null, messages: [], feedbackRequestedAt: null };
 });
 afterEach(() => tmp.cleanup());
@@ -94,6 +106,29 @@ test('il ne s affiche qu une fois, même si le serveur le représente ; l accus�
   assert.deepEqual({ type: ack.type, lab: ack.lab, step: ack.step, payload: ack.payload }, { type: 'message.displayed', lab: null, step: null, payload: { messageId: ID1 } });
   await check();
   assert.equal(displayed().length, 1, 'un seul accusé par message');
+});
+
+test('accusé perdu (boîte d envoi effacée) : le message ne se réaffiche pas, mais il est accusé à nouveau', async () => {
+  learner.messages = [group];
+  await check();
+  rmSync(path.join(tmp.dir, 'outbox.jsonl'), { force: true });
+  const again = await check();
+  assert.ok(!again.io.lines.some((l) => l.includes('Message du formateur')), 'pas deux fois à l écran');
+  assert.deepEqual(displayed(), []);
+  await check();
+  assert.deepEqual(displayed().map((e) => e.payload.messageId), [ID1], 'le compteur du formateur finit par dire vrai');
+  await check();
+  assert.equal(displayed().length, 1, 'et une fois accusé, plus rien ne part');
+});
+
+test('clean retire aussi les marques d écriture bidirectionnelle et les caractères invisibles, pas les émojis composés', () => {
+  const rlo = String.fromCharCode(0x202e);
+  const lri = String.fromCharCode(0x2066);
+  const zwsp = String.fromCharCode(0x200b);
+  const bom = String.fromCharCode(0xfeff);
+  assert.equal(clean(`a${rlo}b${lri}c${zwsp}d${bom}e`), 'abcde');
+  const family = String.fromCodePoint(0x1f468, 0x200d, 0x1f469); // le liant de largeur nulle d'un émoji composé reste
+  assert.equal(clean(family), family);
 });
 
 test('deux messages : deux blocs, du plus ancien au plus récent, une seule ligne « Pour le relire »', async () => {
@@ -172,6 +207,8 @@ test('hint, submit, env, start, aide et join affichent le message eux aussi', as
     const voice = loadVoice(SESSION);
     voice.shownMessages = [];
     saveVoice(SESSION, voice);
+    acked.clear();
+    rmSync(path.join(tmp.dir, 'outbox.jsonl'), { force: true }); // l'accusé de la commande précédente ne part pas avec celle-ci
     // lab aide attend que le serveur confirme sa demande ouverte.
     const help = argv[0] === 'aide' ? { state: 'pending', requestedAt: new Date().toISOString(), acknowledgedAt: null } : null;
     learner = { feedbackEnabled: false, help, messages: [group], feedbackRequestedAt: null };

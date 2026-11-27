@@ -1,5 +1,8 @@
 // Les messages du formateur (contrat, sections 2 et 4.12) : ce que le serveur pousse dans learner.messages
 // s'affiche une fois par poste, à la fin d'une commande, puis est attesté par un message.displayed.
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { localDir } from './config.mjs';
 import { createReporter } from './reporter.mjs';
 import { hhmm, loadVoice, saveVoice } from './voice.mjs';
 
@@ -10,7 +13,9 @@ const MAX_WIDTH = 72;
 const KEPT = 500; // identifiants retenus par session : bien plus qu'une formation n'en produit
 
 // Les caractères de contrôle C0 (sauf le saut de ligne) et C1, et les séparateurs de ligne Unicode.
-const CONTROL = new RegExp('[\\u0000-\\u0009\\u000b-\\u001f\\u007f-\\u009f\\u2028\\u2029]', 'g');
+// Avec eux partent les marques d'écriture bidirectionnelle (un texte ne doit pas pouvoir se retourner) et les
+// caractères invisibles ; le liant de largeur nulle (U+200D) reste, les émojis composés en ont besoin.
+const CONTROL = new RegExp('[\\u0000-\\u0009\\u000b-\\u001f\\u007f-\\u009f\\u2028\\u2029\\u200b\\u200e\\u200f\\u202a-\\u202e\\u2066-\\u2069\\ufeff]', 'g');
 
 // Le texte vient du réseau et va au terminal : les caractères de contrôle partent (une séquence d'échappement
 // perd son ESC et devient du texte inoffensif), les sauts de ligne restent, une tabulation devient une espace.
@@ -71,15 +76,28 @@ export function acknowledge(config, voice, reporter, messageId) {
   reporter.record('message.displayed', { lab: null, step: null, payload: { messageId } });
 }
 
+// Un accusé de ce message attend-il déjà dans la boîte d'envoi ?
+function pendingAck(config, messageId) {
+  try {
+    return readFileSync(path.join(localDir(), 'outbox.jsonl'), 'utf8').includes(`"messageId":"${messageId}"`);
+  } catch {
+    return false;
+  }
+}
+
 // Affiche les messages poussés que ce poste n'a pas encore montrés, du plus ancien au plus récent, et rend leur
 // nombre. À appeler après le résultat de la commande. Ne lève jamais : un message ne fait pas échouer une commande.
 export function showPushed(io, config, learner) {
   try {
     if (!config?.session || !Array.isArray(learner?.messages)) return 0;
     const voice = loadVoice(config.session);
-    const fresh = learner.messages.filter((m) => isMessage(m) && !voice.shownMessages.includes(m.id));
-    if (fresh.length === 0) return 0;
+    const valid = learner.messages.filter(isMessage);
+    const fresh = valid.filter((m) => !voice.shownMessages.includes(m.id));
     const reporter = createReporter({ config });
+    // Le serveur pousse encore un message que ce poste a déjà montré : son accusé s'est perdu (boîte d'envoi effacée).
+    // On l'atteste à nouveau, sans le réafficher : le serveur ignore les doublons, et le compteur finit par dire vrai.
+    for (const m of valid) if (voice.shownMessages.includes(m.id) && !pendingAck(config, m.id)) reporter.record('message.displayed', { lab: null, step: null, payload: { messageId: m.id } });
+    if (fresh.length === 0) return 0;
     for (const message of fresh) {
       io.out('');
       for (const line of blockLines(io, message)) io.out(line);

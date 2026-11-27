@@ -25,7 +25,7 @@
                  "help": { "state": "pending", "requestedAt": "…", "acknowledgedAt": null } } }
   ```
 
-  `feedbackEnabled` dit si la session demande un avis sur chaque lab. `help` vaut `null` sans demande d'aide ouverte ; `state` vaut `pending` ou `acknowledged`. Un producteur qui ne connaît pas ce champ l'ignore.
+  `feedbackEnabled` dit si la session demande un avis sur chaque lab. `help` vaut `null` sans demande d'aide ouverte ; `state` vaut `pending` ou `acknowledged`. Un producteur qui ne connaît pas ce champ l'ignore. Le même objet `learner` est rendu par `GET /api/me` (jeton apprenant), pour une commande qui n'a rien à envoyer, et par la réponse qui remet son jeton au terminal (`POST /api/sessions/:code/join`, `GET /api/pairings/:id`). Sa forme est tenue par les ADR-0007 et ADR-0010 du dépôt othila-lab.
 
   Depuis la 0.17.0, `learner` porte deux champs de plus, optionnels eux aussi :
 
@@ -37,7 +37,7 @@
 
   `messages` : les messages du formateur à afficher à cet apprenant, du plus ancien au plus récent. Un message y figure tant qu'il n'est ni affiché (section 4.12), ni retiré, ni vieux de plus de douze heures. `kind` vaut `group` (au groupe), `direct` (à lui seul) ou `help-reply` (réponse à sa demande d'aide). Le texte fait 1 à 500 caractères, sauts de ligne compris, sans mise en forme : le producteur en retire les caractères de contrôle avant de l'afficher. `feedbackRequestedAt` : l'heure de la dernière demande d'avis du formateur, `null` s'il n'y en a pas ou si les avis sont coupés.
 
-  `GET /api/me/messages` (jeton apprenant) rend `{ "messages": [ { "id", "at", "kind", "text", "displayedAt" } ] }` : tous ses messages non retirés de la session, affichés ou non, périmés ou non. C'est ce que lit `lab messages`. Le même objet est rendu par `GET /api/me` (jeton apprenant), pour une commande qui n'a rien à envoyer, et par la réponse qui remet son jeton au terminal (`POST /api/sessions/:code/join`, `GET /api/pairings/:id`). Sa forme est tenue par l'ADR-0007 du dépôt othila-lab.
+  `GET /api/me/messages` (jeton apprenant) rend `{ "messages": [ { "id", "at", "kind", "text", "displayedAt" } ] }` : tous ses messages non retirés de la session, affichés ou non, périmés ou non. C'est ce que lit `lab messages`.
 - `400` corps illisible, tableau vide ou trop long ; `401` jeton invalide ; `404` session inconnue ; `413` corps trop gros ; `503` base indisponible. Dans tous ces cas le producteur **conserve** le lot et réessaie plus tard.
 - Le reporter ne retire de son outbox que les ids présents dans `accepted` ou `rejected`. Un rejet est définitif : le reporter le journalise localement et n'insiste pas.
 

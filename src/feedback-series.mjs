@@ -39,6 +39,9 @@ export async function feedbackSeries(io, config, learner, { flags = {}, skip = [
     const voice = loadVoice(config.session);
     const request = voice.feedbackRequest ?? { handledAt: null, remindedAt: null };
     if (request.handledAt === requestedAt) return;
+    const interactive = io.isTTY && flags.text === undefined && !flags['no-report'];
+    // Rappel déjà fait, toujours personne au clavier : rien à dire, inutile de relire le catalogue.
+    if (!interactive && request.remindedAt === requestedAt) return;
     const labs = await toRate(voice, skip);
     if (labs.length === 0) {
       // Rien à noter : la demande est traitée, sans un mot.
@@ -47,8 +50,7 @@ export async function feedbackSeries(io, config, learner, { flags = {}, skip = [
       return;
     }
     // Sans personne au clavier (script, --text) : un rappel, une fois ; la série viendra à la prochaine commande interactive.
-    if (!io.isTTY || flags.text !== undefined || flags['no-report']) {
-      if (request.remindedAt === requestedAt) return;
+    if (!interactive) {
       io.out(REMINDER);
       voice.feedbackRequest = { ...request, remindedAt: requestedAt };
       saveVoice(config.session, voice);

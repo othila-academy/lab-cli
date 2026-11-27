@@ -53,14 +53,22 @@ export function terminalIo() {
   return {
     out: (line) => console.log(line),
     err: (line) => console.error(line),
-    isTTY: Boolean(process.stdout.isTTY),
+    // Interactif : quelqu'un lit la sortie ET peut répondre. Une entrée redirigée (script, hook git) ne l'est pas.
+    isTTY: Boolean(process.stdin.isTTY && process.stdout.isTTY),
     question: (prompt) =>
       new Promise((resolve) => {
         const rl = createInterface({ input: process.stdin, output: process.stdout });
-        rl.question(`${prompt} `, (answer) => {
+        let answered = false;
+        const done = (answer) => {
+          if (answered) return;
+          answered = true;
           rl.close();
           resolve(answer.trim());
-        });
+        };
+        // Entrée fermée (Ctrl-D, /dev/null) : une réponse vide, comme Entrée. Sans cela la question ne se résout
+        // jamais, et Node sort avec le code 13 à la place de celui de la commande.
+        rl.on('close', () => done(''));
+        rl.question(`${prompt} `, done);
       })
   };
 }

@@ -267,3 +267,20 @@ test('demande faite hors ligne puis rejetée plus tard par un serveur ancien : l
   await main(['hint', 'demo', 'one', '--yes'], captureIo());
   assert.equal(loadVoice(SESSION).help, null);
 });
+
+test('lab aide relancé pour savoir où en est sa demande : la réponse écrite du formateur s affiche, à la place de « a vu ta demande »', async () => {
+  const requestedAt = new Date().toISOString();
+  const voice = loadVoice(SESSION);
+  voice.help = { requestedAt, lab: 'demo', step: 'one', ackShownAt: null };
+  saveVoice(SESSION, voice);
+  learner = {
+    feedbackEnabled: false, help: { state: 'acknowledged', requestedAt, acknowledgedAt: requestedAt },
+    messages: [{ id: '3c4d5e6f-7a8b-4c9d-8e0f-1a2b3c4d5e6f', at: requestedAt, kind: 'help-reply', text: 'Compare ton total à first.' }]
+  };
+  const io = captureIo();
+  assert.equal(await main(['aide'], io), 0);
+  assert.ok(io.lines.some((l) => l.startsWith("┃ Réponse à ta demande d'aide")), io.lines.join(' | '));
+  assert.ok(io.lines.includes('┃ Compare ton total à first.'));
+  assert.ok(!io.lines.some((l) => l.includes('Le formateur a vu ta demande')));
+  assert.equal(endpoint.batches.flatMap((b) => b.events).filter((e) => e.type === 'help.requested').length, 0, 'aucune seconde demande');
+});
