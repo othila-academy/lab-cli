@@ -8,6 +8,7 @@ import { applyCheck, pointsFor } from '../points.mjs';
 import { createReporter, describeFlush } from '../reporter.mjs';
 import { startServer } from '../servers.mjs';
 import { loadVoice, noteCheck, saveVoice, shouldSuggest, voiceAfterFlush } from '../voice.mjs';
+import { showPushed } from '../messages.mjs';
 
 const USAGE = 'usage : lab check <lab> [étape] [--url URL] [--answer RÉPONSE] [--json] [--no-report]';
 const SERVER_WAIT_MS = 5000;
@@ -183,6 +184,8 @@ export async function run({ positionals: [labId, stepId], flags, io }) {
     saveVoice(config.session, voice);
   }
   const flush = await reporter.flush();
+  // Les messages du formateur : après le résultat, avant la ligne d'état de l'envoi. Jamais dans une sortie JSON.
+  if (!flags.json) showPushed(io, config, flush.learner);
   if (flags.json) io.out(JSON.stringify({ results, flush }));
   else if (!flags['no-report']) io.out(describeFlush(flush, reporter.connected));
   if (suggest) io.out(SUGGESTION);

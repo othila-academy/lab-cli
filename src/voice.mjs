@@ -13,7 +13,11 @@ const SUGGEST_AFTER = 3; // checks d'affilée sans progrès
 // help : la demande ouverte, { requestedAt, lab, step, ackShownAt }.
 // rated : { lab: note | 'passe' } ; suggested : { 'lab/step': true } ; stagnation : { 'lab/step': { passed, streak } }.
 // lastStep : la dernière étape touchée dans cette session.
-const defaults = () => ({ feedbackEnabled: null, help: null, rated: {}, suggested: {}, stagnation: {}, lastStep: null });
+// shownMessages : les identifiants des messages du formateur déjà affichés sur ce poste.
+// feedbackRequest : la dernière demande d'avis du formateur traitée ici (handledAt), ou rappelée (remindedAt).
+const defaults = () => ({
+  feedbackEnabled: null, help: null, rated: {}, suggested: {}, stagnation: {}, lastStep: null, shownMessages: [], feedbackRequest: { handledAt: null, remindedAt: null }
+});
 
 function readAll() {
   try {

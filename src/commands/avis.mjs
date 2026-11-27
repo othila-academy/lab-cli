@@ -2,6 +2,7 @@ import { formation, loadSession, loadState } from '../config.mjs';
 import { askFeedback, sendFeedback } from '../feedback.mjs';
 import { catalogLabs, loadLab } from '../labs.mjs';
 import { applyLearner, fetchLearner, lastTouched, loadVoice, saveVoice, voiceAfterFlush } from '../voice.mjs';
+import { showPushed } from '../messages.mjs';
 
 // Les clés lab/étape du catalogue, dans l'ordre, pour retrouver la dernière étape touchée.
 async function catalogKeys(f) {
@@ -64,6 +65,7 @@ export async function run({ positionals: [labArg], io }) {
     return 0;
   }
   const flush = await sendFeedback(io, config, lab.id, feedback);
+  showPushed(io, config, flush.learner);
   voiceAfterFlush(io, config, flush);
   return flush.refused ? 1 : 0;
 }

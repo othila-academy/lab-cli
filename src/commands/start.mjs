@@ -5,6 +5,7 @@ import { describeLab, loadLab } from '../labs.mjs';
 import { createReporter, describeFlush } from '../reporter.mjs';
 import { formatSheet } from '../sheet.mjs';
 import { voiceAfterFlush } from '../voice.mjs';
+import { showPushed } from '../messages.mjs';
 
 const USAGE = 'usage : lab start <lab> [--no-report]';
 
@@ -44,6 +45,7 @@ export async function run({ positionals: [labId], flags = {}, io }) {
   const reporter = createReporter({ config });
   reporter.record('lab.started', { lab: lab.id, step: null, payload: {} });
   const flush = await reporter.flush();
+  showPushed(io, config, flush.learner);
   io.out(describeFlush(flush, reporter.connected));
   // Les retours du serveur (demande d'aide vue) ; jamais de question d'avis ici.
   voiceAfterFlush(io, config, flush);

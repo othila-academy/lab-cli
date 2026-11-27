@@ -5,6 +5,7 @@ import { listLabs, loadLab, loadStep } from '../labs.mjs';
 import { createReporter, describeFlush } from '../reporter.mjs';
 import { askFeedback, sendFeedback } from '../feedback.mjs';
 import { loadVoice, saveVoice, touchStep, voiceAfterFlush } from '../voice.mjs';
+import { showPushed } from '../messages.mjs';
 
 const USAGE = 'usage : lab submit <lab> <étape> [--text EXPLICATION]';
 const MAX_LENGTH = 2000;
@@ -77,6 +78,7 @@ export async function run({ positionals: [labId, stepId], flags, io }) {
     io.out(`Lab terminé. Commite ton travail : git add -A && git commit -m "lab ${lab.id}"`);
     io.out('Lab suivant : npx lab catalog, puis npx lab start <lab>');
     // La question d'avis, une seule fois par lab, quand la session l'a activée et qu'un humain est au clavier.
+    showPushed(io, config, flush.learner);
     voiceAfterFlush(io, config, flush);
     applied = true;
     const voice = config ? loadVoice(config.session) : null;
@@ -91,6 +93,10 @@ export async function run({ positionals: [labId, stepId], flags, io }) {
     }
   }
   // Le retour du formateur vient après tout le reste de la sortie.
-  if (!applied) voiceAfterFlush(io, config, flush);
+  // Les messages du formateur : à la fin de la sortie, après les points et la suite.
+  if (!applied) {
+    showPushed(io, config, flush.learner);
+    voiceAfterFlush(io, config, flush);
+  }
   return 0;
 }

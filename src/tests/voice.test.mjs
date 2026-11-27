@@ -13,7 +13,7 @@ afterEach(() => tmp.cleanup());
 const empty = { hints: {}, predictions: {}, steps: {} };
 
 test("l'état est rangé par code de session, avec ses valeurs par défaut", () => {
-  assert.deepEqual(loadVoice('S-A'), { feedbackEnabled: null, help: null, rated: {}, suggested: {}, stagnation: {}, lastStep: null });
+  assert.deepEqual(loadVoice('S-A'), { feedbackEnabled: null, help: null, rated: {}, suggested: {}, stagnation: {}, lastStep: null, shownMessages: [], feedbackRequest: { handledAt: null, remindedAt: null } });
   const a = loadVoice('S-A');
   a.rated.demo = 4;
   saveVoice('S-A', a);

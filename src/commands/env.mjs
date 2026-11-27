@@ -2,6 +2,7 @@ import { endpointUrl, loadSession } from '../config.mjs';
 import { formatEnvChecks, REQUIRED_CHECKS, runEnvChecks } from '../env.mjs';
 import { createReporter, describeFlush } from '../reporter.mjs';
 import { voiceAfterFlush } from '../voice.mjs';
+import { showPushed } from '../messages.mjs';
 
 export async function run({ flags, io }) {
   const config = loadSession();
@@ -13,6 +14,7 @@ export async function run({ flags, io }) {
   const reporter = createReporter({ config, enabled: !flags['no-report'] });
   reporter.record('env.checked', { payload: { checks } });
   const flush = await reporter.flush();
+  showPushed(io, config, flush.learner);
   io.out(describeFlush(flush, reporter.connected));
   voiceAfterFlush(io, config, flush);
 
