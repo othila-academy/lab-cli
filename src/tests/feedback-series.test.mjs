@@ -20,8 +20,9 @@ let endpoint;
 let course;
 let tmp;
 let rejection;
+let ratedOnPage; // ce que le serveur dit des labs déjà notés
 before(async () => {
-  endpoint = await startFakeEndpoint({ learner: () => ({ feedbackEnabled: true, help: null, messages: [], feedbackRequestedAt: R1 }), reject: (e) => (rejection ? rejection(e) : null) });
+  endpoint = await startFakeEndpoint({ learner: () => ({ feedbackEnabled: true, help: null, messages: [], feedbackRequestedAt: R1, ...(ratedOnPage ? { rated: ratedOnPage } : {}) }), reject: (e) => (rejection ? rejection(e) : null) });
   course = makeCourse({ labs: { mutations: tinyLab('Mutations'), pagination: two, schema: tinyLab('Schéma'), 'n-plus-un': tinyLab('N+1') } });
   process.env.OTHILA_LAB_ROOT = course.root;
 });
@@ -35,6 +36,7 @@ beforeEach(() => {
   writeTestSession(tmp.dir, endpoint.url);
   endpoint.batches.length = 0;
   rejection = null;
+  ratedOnPage = null;
   // Mutations finie, Pagination en cours à l'étape curseur, Schéma finie et déjà notée, N+1 pas commencée.
   saveState({
     hints: { 'pagination/curseur': 1 }, predictions: {},
@@ -163,4 +165,18 @@ test('lab env la propose à la fin de sa sortie ; lab start jamais', async () =>
   await main(['start', 'mutations'], start);
   assert.ok(!start.lines.some((l) => l.includes('demande ton avis')));
   assert.equal(loadVoice(SESSION).feedbackRequest.handledAt, null);
+});
+
+test('un lab noté sur la page (learner.rated) n est pas reproposé par la série', async () => {
+  const io = captureIo(['', ''], { isTTY: true });
+  await main(['env'], io);
+  assert.ok(io.lines.includes(HEADER(2)), 'sans rated, les deux labs sont proposés');
+  const voice = loadVoice(SESSION);
+  voice.feedbackRequest = { handledAt: null, remindedAt: null };
+  saveVoice(SESSION, voice);
+  ratedOnPage = { mutations: 5 };
+  const again = captureIo(['', ''], { isTTY: true });
+  await main(['env'], again);
+  assert.ok(again.lines.includes(HEADER(1)), again.lines.join(' | '));
+  assert.ok(!again.lines.some((l) => l.startsWith('Mutations')));
 });

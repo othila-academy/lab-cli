@@ -37,6 +37,8 @@
 
   `messages` : les messages du formateur à afficher à cet apprenant, du plus ancien au plus récent. Un message y figure tant qu'il n'est ni affiché (section 4.12), ni retiré, ni vieux de plus de douze heures. `kind` vaut `group` (au groupe), `direct` (à lui seul) ou `help-reply` (réponse à sa demande d'aide). Le texte fait 1 à 500 caractères, sauts de ligne compris, sans mise en forme : le producteur en retire les caractères de contrôle avant de l'afficher. `feedbackRequestedAt` : l'heure de la dernière demande d'avis du formateur, `null` s'il n'y en a pas ou si les avis sont coupés.
 
+  Depuis la 0.18.0, `learner` porte aussi `rated`, optionnel : `{ "<lab>": <note de 1 à 5> }`, la dernière note de l'apprenant pour chaque lab qu'il a noté, que ce soit depuis ce poste, un autre, ou sa page. La commande s'y fie pour ne pas redemander un avis déjà donné.
+
   `GET /api/me/messages` (jeton apprenant) rend `{ "messages": [ { "id", "at", "kind", "text", "displayedAt" } ] }` : tous ses messages non retirés de la session, affichés ou non, périmés ou non. C'est ce que lit `lab messages`.
 - `400` corps illisible, tableau vide ou trop long ; `401` jeton invalide ; `404` session inconnue ; `413` corps trop gros ; `503` base indisponible. Dans tous ces cas le producteur **conserve** le lot et réessaie plus tard.
 - Le reporter ne retire de son outbox que les ids présents dans `accepted` ou `rejected`. Un rejet est définitif : le reporter le journalise localement et n'insiste pas.
@@ -53,7 +55,7 @@
 | `lab` | string ou null | slug `^[a-z0-9][a-z0-9-]{0,63}$`, selon le type (tableau ci-dessous) |
 | `step` | string ou null | même slug, selon le type |
 | `at` | string | date ISO 8601 avec fuseau, horloge du producteur |
-| `source` | string | `reporter` ou `simulator` |
+| `source` | string | `reporter`, `simulator`, ou `page` (écrit par le serveur seul, 0.18.0) |
 | `payload` | object | selon le type, section 4 |
 
 **`lab` et `step` selon le type.**
@@ -68,6 +70,8 @@
 Un `lab` ou un `step` présent là où il doit être nul est rejeté en `lab_forbidden` ; absent là où il est attendu, en `lab_required`.
 
 **Autorisation.** Avec un jeton apprenant, `learner` doit être l'apprenant du jeton et `source` doit valoir `reporter`. Avec la clé formateur, `source` doit valoir `simulator` et la session doit être marquée `simulated`.
+
+**La source `page` (0.18.0).** Les gestes que l'apprenant fait sur sa page (demander de l'aide, annuler, noter un lab, voir un message) deviennent les mêmes évènements que ceux de la commande, avec `source: page`. Seul le serveur en écrit : il crée leur `id`, et leur `at` est son horloge. `POST /api/events` ne les accepte jamais, quel que soit le jeton (`source_not_allowed`).
 
 **Horodatage serveur.** Le serveur ajoute `receivedAt`, son horloge, à l'enregistrement. Ce champ n'est jamais envoyé par le producteur ; s'il est présent dans un évènement reçu, il est ignoré.
 
@@ -258,13 +262,14 @@ Cette section décrit ce que le serveur calcule à partir des évènements. Elle
 
 ## 7. Évolution
 
-- Un ajout de champ optionnel, de valeur de `detail` ou de motif de rejet reste en `othila-lab/1`.
+- Un ajout de champ optionnel, de valeur de `detail`, de motif de rejet, ou d'une valeur de `source` que les producteurs existants n'émettent pas, reste en `othila-lab/1`.
 - Un nouveau type d'évènement reste en `othila-lab/1` si les consommateurs v1 peuvent l'ignorer sans fausser le tableau ; sinon `othila-lab/2`.
 - Retirer, renommer ou changer le type d'un champ, ou rendre obligatoire un champ optionnel, exige `othila-lab/2`. Le serveur accepte alors les deux versions pendant une période de transition annoncée.
 - Toute évolution est tracée dans ce document, avec sa date, dans la section « Historique ».
 
 ## 8. Historique
 
+- **27 novembre 2026, version 0.18.0 du paquet.** Section 3 : `source` peut valoir `page`, pour les évènements que le serveur écrit quand l'apprenant agit sur sa page ; section 2 : `learner` gagne `rated`, les labs déjà notés ; section 7 : une valeur de `source` nouvelle est une évolution compatible. Aucun producteur existant n'est touché ; la version reste `othila-lab/1`.
 - **27 novembre 2026, version 0.17.0 du paquet.** Section 4.12 : nouveau type `message.displayed`, l'accusé d'affichage d'un message du formateur ; section 2 : `learner` gagne `messages` et `feedbackRequestedAt`, et la route `GET /api/me/messages` ; section 6 : `message.displayed` n'est pas un signe de vie. Un serveur antérieur rejette le nouveau type en `unknown_type` ; il n'envoie aucun message, donc aucun accusé ne lui parvient. La version reste `othila-lab/1`.
 - **26 novembre 2026, version 0.16.0 du paquet.** Section 4.11 : nouveau type `lab.started`, envoyé par `lab start` ; section 6 : l'étape courante est celle du dernier évènement portant un lab et une étape, le temps actif, et les champs optionnels `duration` et `hints` du catalogue. Un serveur antérieur rejette `lab.started` en `unknown_type` sans fausser le tableau, la version reste `othila-lab/1`.
 - **26 novembre 2026, version 0.14.0 du paquet.** Sections 4.8 à 4.10 : trois types, `help.requested`, `help.cancelled` et `feedback.submitted` ; section 3 : la règle de `lab` et `step` par type ; section 2 : le champ optionnel `learner` de la réponse ; section 6 : la demande d'aide et les avis. Un serveur antérieur rejette ces types en `unknown_type` sans fausser le tableau, la version reste donc `othila-lab/1` (section 7).

@@ -131,3 +131,19 @@ test('voiceAfterFlush : applique le retour, enregistre et affiche ; sans session
   assert.equal(loadVoice('S').help.ackShownAt, '2026-11-26T13:35:00.000Z');
   assert.equal(loadVoice('S').feedbackEnabled, true);
 });
+
+test('applyLearner recopie les labs déjà notés : le serveur fait foi, une note donnée sur la page remplace un « passe » local', () => {
+  const voice = loadVoice('S');
+  voice.rated = { demo: 'passe', autre: 3 };
+  applyLearner(voice, { feedbackEnabled: true, help: null, rated: { demo: 4, nouveau: 5 } });
+  assert.deepEqual(voice.rated, { demo: 4, autre: 3, nouveau: 5 });
+});
+
+test('applyLearner : un rated absent ou malformé ne change rien', () => {
+  const voice = loadVoice('S');
+  voice.rated = { demo: 2 };
+  for (const rated of [undefined, null, 'x', [4], { demo: 'cinq', autre: 9, encore: 0, vide: null }]) {
+    applyLearner(voice, { feedbackEnabled: true, help: null, rated });
+    assert.deepEqual(voice.rated, { demo: 2 }, JSON.stringify(rated));
+  }
+});

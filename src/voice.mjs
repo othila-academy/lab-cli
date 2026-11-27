@@ -88,6 +88,11 @@ export function lastTouched(voice, state, catalogKeys) {
 export function applyLearner(voice, learner) {
   if (!learner) return [];
   if (typeof learner.feedbackEnabled === 'boolean') voice.feedbackEnabled = learner.feedbackEnabled;
+  // Les labs déjà notés, d'où que vienne la note (ce poste, un autre, la page) : le serveur fait foi, la commande ne
+  // redemande pas ce qui a été fait ailleurs.
+  if (learner.rated && typeof learner.rated === 'object' && !Array.isArray(learner.rated)) {
+    for (const [lab, rating] of Object.entries(learner.rated)) if (Number.isInteger(rating) && rating >= 1 && rating <= 5) voice.rated[lab] = rating;
+  }
   if (learner.help === null) {
     voice.help = null;
     return [];
