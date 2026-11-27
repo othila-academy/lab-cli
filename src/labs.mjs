@@ -104,8 +104,10 @@ export async function loadStep(lab, stepId) {
   return { id: stepId, title: mod.title ?? stepId, instructions, checks, hints, prediction: mod.prediction ?? null, explain, points, file };
 }
 
-// Empreinte du module d'étape, envoyée dans check.completed (contrat 4.3, stepDigest).
-export const stepDigest = (file) => createHash('sha256').update(readFileSync(file)).digest('hex');
+// Empreinte du module d'étape, envoyée dans check.completed (contrat 4.3, stepDigest). Les fins de ligne Windows
+// sont ramenées à LF avant le hachage : le même fichier, récupéré par git sur un poste Windows (autocrlf), doit
+// donner la même empreinte, sinon le serveur y verrait une autre version de l'étape. Un fichier en LF garde la sienne.
+export const stepDigest = (file) => createHash('sha256').update(readFileSync(file, 'utf8').replaceAll('\r\n', '\n')).digest('hex');
 
 // La fiche d'un lab : ses champs et, pour chaque étape, sa consigne et les libellés de ses checks.
 export async function describeLab(id, f = formation()) {

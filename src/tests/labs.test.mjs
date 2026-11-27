@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { formation } from '../config.mjs';
@@ -143,4 +145,15 @@ test('points : 100 par défaut, la valeur de l’étape sinon ; refusée hors de
     });
   }
   assert.equal((await loadStep(await loadLab('demo', fixture), 'one')).points, 100);
+});
+
+test('stepDigest : les fins de ligne Windows ne changent pas l empreinte ; un fichier LF garde la sienne', () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'lab-digest-'));
+  const lf = path.join(dir, 'lf.mjs');
+  const crlf = path.join(dir, 'crlf.mjs');
+  const source = "export const title = 'Une étape';\nexport const checks = [];\n";
+  writeFileSync(lf, source);
+  writeFileSync(crlf, source.replaceAll('\n', '\r\n'));
+  assert.equal(stepDigest(crlf), stepDigest(lf));
+  assert.equal(stepDigest(lf), createHash('sha256').update(source).digest('hex'));
 });

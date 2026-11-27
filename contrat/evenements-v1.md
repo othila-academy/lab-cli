@@ -94,7 +94,7 @@ Quand : à la fin de chaque exécution des checks d'une étape, que le serveur d
 | `passed` | array de string | slugs des checks passés, peut être vide |
 | `failed` | array | éléments `{ id, label, message }` ; `label` 1 à 200 caractères, `message` 0 à 1000 caractères |
 | `courseRef` | string | 1 à 100 caractères, sortie de `git describe --tags --dirty --always`, ou `unknown` |
-| `stepDigest` | string, optionnel | SHA-256 hexadécimal du module d'étape, 64 caractères |
+| `stepDigest` | string, optionnel | SHA-256 hexadécimal du module d'étape, 64 caractères ; les fins de ligne CRLF sont ramenées à LF avant le hachage |
 
 Règles : un id de check apparaît au plus une fois, dans `passed` ou dans `failed` ; `passed.length + failed.length ≥ 1`. Quand le serveur de l'apprenant est injoignable, `passed` est vide et `failed` contient un unique élément d'id `server-unreachable`.
 
