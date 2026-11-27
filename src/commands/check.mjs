@@ -9,6 +9,7 @@ import { createReporter, describeFlush } from '../reporter.mjs';
 import { startServer } from '../servers.mjs';
 import { loadVoice, noteCheck, saveVoice, shouldSuggest, voiceAfterFlush } from '../voice.mjs';
 import { showPushed } from '../messages.mjs';
+import { feedbackSeries } from '../feedback-series.mjs';
 
 const USAGE = 'usage : lab check <lab> [étape] [--url URL] [--answer RÉPONSE] [--json] [--no-report]';
 const SERVER_WAIT_MS = 5000;
@@ -190,5 +191,6 @@ export async function run({ positionals: [labId, stepId], flags, io }) {
   else if (!flags['no-report']) io.out(describeFlush(flush, reporter.connected));
   if (suggest) io.out(SUGGESTION);
   if (!flags.json) voiceAfterFlush(io, config, flush);
+  await feedbackSeries(io, config, flush.learner, { flags });
   return exit;
 }

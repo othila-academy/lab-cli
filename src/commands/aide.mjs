@@ -3,6 +3,7 @@ import { catalogLabs, loadLab } from '../labs.mjs';
 import { createReporter, describeFlush } from '../reporter.mjs';
 import { applyLearner, fetchLearner, helpTarget, hhmm, lastTouched, loadVoice, saveVoice } from '../voice.mjs';
 import { showPushed } from '../messages.mjs';
+import { feedbackSeries } from '../feedback-series.mjs';
 
 const MAX_LENGTH = 280;
 const CANCEL = "  Elle n'est visible que de lui. Pour l'annuler : lab aide --annuler";
@@ -116,5 +117,6 @@ export async function run({ positionals, flags, io }) {
   saveVoice(config.session, voice);
   for (const line of lines) io.out(line);
   showPushed(io, config, flush.learner);
+  await feedbackSeries(io, config, flush.learner, { flags });
   return 0;
 }

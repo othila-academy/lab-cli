@@ -6,6 +6,7 @@ import { createReporter, describeFlush } from '../reporter.mjs';
 import { askFeedback, sendFeedback } from '../feedback.mjs';
 import { loadVoice, saveVoice, touchStep, voiceAfterFlush } from '../voice.mjs';
 import { showPushed } from '../messages.mjs';
+import { feedbackSeries } from '../feedback-series.mjs';
 
 const USAGE = 'usage : lab submit <lab> <étape> [--text EXPLICATION]';
 const MAX_LENGTH = 2000;
@@ -66,6 +67,7 @@ export async function run({ positionals: [labId, stepId], flags, io }) {
 
   // La suite : l'étape suivante du lab, ou la fin du lab.
   let applied = false; // le retour du serveur a déjà été appliqué (avant la question d'avis)
+  let justAsked = []; // le lab dont l'avis vient d'être demandé : la série ne le redemande pas
   const next = lab.steps[lab.steps.indexOf(step.id) + 1];
   if (next) {
     io.out(`Étape suivante : npx lab show ${lab.id} ${next}`);
@@ -84,6 +86,7 @@ export async function run({ positionals: [labId, stepId], flags, io }) {
     const voice = config ? loadVoice(config.session) : null;
     if (voice && io.isTTY && flags.text === undefined && !flags['no-report'] && voice.feedbackEnabled === true && voice.rated[lab.id] === undefined) {
       io.out('Ton avis sur ce lab (Entrée pour passer)');
+      justAsked = [lab.id];
       const answer = await askFeedback(io);
       if (answer) voiceAfterFlush(io, config, await sendFeedback(io, config, lab.id, answer));
       else {
@@ -98,5 +101,6 @@ export async function run({ positionals: [labId, stepId], flags, io }) {
     showPushed(io, config, flush.learner);
     voiceAfterFlush(io, config, flush);
   }
+  await feedbackSeries(io, config, flush.learner, { flags, skip: justAsked });
   return 0;
 }

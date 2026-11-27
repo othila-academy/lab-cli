@@ -5,6 +5,7 @@ import { createReporter, describeFlush } from '../reporter.mjs';
 import { restoreEvents } from '../restore.mjs';
 import { voiceAfterFlush } from '../voice.mjs';
 import { showPushed } from '../messages.mjs';
+import { feedbackSeries } from '../feedback-series.mjs';
 
 const value = async (flag, io, prompt) => String(flag ?? (await io.question(prompt))).trim();
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -27,6 +28,7 @@ async function welcome(io, endpoint, joined, reminder) {
   showPushed(io, loadSession(), joined.learner);
   voiceAfterFlush(io, { session: joined.session }, { learner: joined.learner });
   await restore(io);
+  await feedbackSeries(io, loadSession(), joined.learner, { flags: {} });
   io.out(reminder);
   return 0;
 }
