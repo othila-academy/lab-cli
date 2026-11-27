@@ -236,3 +236,22 @@ test('submit : le retour du serveur reçu à l envoi de l avis est appliqué et 
   await submit(io);
   assert.match(io.lines.at(-1), /^● Le formateur a vu ta demande d'aide \(\d{2}:\d{2}\)\.$/);
 });
+
+// La page de l'apprenant (0.18.0) : une note donnée sur la page revient dans learner.rated, et la commande s'y fie.
+test('un lab déjà noté sur la page : lab submit de la dernière étape ne pose pas la question', async () => {
+  learner = { feedbackEnabled: true, help: null, rated: { demo: 4 } };
+  const io = captureIo(['Une phrase.', ''], { isTTY: true });
+  assert.equal(await submit(io), 0);
+  assert.ok(io.lines.some((l) => l.startsWith('Lab terminé.')));
+  assert.doesNotMatch(io.lines.join('\n'), /Ton avis sur ce lab/);
+  assert.equal(sent().length, 0);
+  assert.equal(loadVoice(SESSION).rated.demo, 4);
+});
+
+test('un lab déjà noté sur la page : lab avis rappelle cette note, et permet toujours de la remplacer', async () => {
+  learner = { feedbackEnabled: true, help: null, rated: { demo: 4 } };
+  const io = captureIo(['2', ''], { isTTY: true });
+  assert.equal(await main(['avis', 'demo'], io), 0);
+  assert.ok(io.lines.includes("Tu as déjà noté ce lab 4 sur 5. Une nouvelle note remplace l'ancienne."), io.lines.join(' | '));
+  assert.deepEqual(sent()[0].payload, { rating: 2 });
+});

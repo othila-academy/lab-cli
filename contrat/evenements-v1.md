@@ -71,7 +71,7 @@ Un `lab` ou un `step` présent là où il doit être nul est rejeté en `lab_for
 
 **Autorisation.** Avec un jeton apprenant, `learner` doit être l'apprenant du jeton et `source` doit valoir `reporter`. Avec la clé formateur, `source` doit valoir `simulator` et la session doit être marquée `simulated`.
 
-**La source `page` (0.18.0).** Les gestes que l'apprenant fait sur sa page (demander de l'aide, annuler, noter un lab, voir un message) deviennent les mêmes évènements que ceux de la commande, avec `source: page`. Seul le serveur en écrit : il crée leur `id`, et leur `at` est son horloge. `POST /api/events` ne les accepte jamais, quel que soit le jeton (`source_not_allowed`).
+**La source `page` (0.18.0).** Les gestes que l'apprenant fait sur sa page (demander de l'aide, annuler, noter un lab, voir un message) deviennent les mêmes évènements que ceux de la commande, avec `source: page`. Seul le serveur en écrit : il crée leur `id`, et leur `at` est son horloge, ramenée à l'horloge apparente du poste quand le dernier envoi de l'apprenant montre qu'elle retarde (jusqu'à dix minutes) : ce qu'il fait ensuite au terminal doit se ranger après ce qu'il a fait sur la page. L'ordre entre les deux suit, comme partout, l'heure effective de la section 5. `POST /api/events` ne les accepte jamais, quel que soit le jeton (`source_not_allowed`).
 
 **Horodatage serveur.** Le serveur ajoute `receivedAt`, son horloge, à l'enregistrement. Ce champ n'est jamais envoyé par le producteur ; s'il est présent dans un évènement reçu, il est ignoré.
 
