@@ -73,6 +73,8 @@ Dans `package.json`, un raccourci : `"lab": "lab"`. L'apprenant lance alors `npm
 
 **Passer à 0.11** : le tutoriel `prise-en-main` apparaît en séance 0 de tout cours ; un lab du cours ne peut plus porter cet identifiant. Monter la devDependency et `"lab": "0.11.0"` sur main, puis republier le catalogue (`lab catalog --publish`) pour que le tutoriel apparaisse sur l'écran du formateur. Un apprenant encore en 0.10 y passe une fois par la commande `npm install --save-dev --save-exact @othila-academy/lab@0.11.0` que lui affiche `lab update` ; ensuite, `lab init`, `lab update` et `lab catchup` alignent eux-mêmes l'épinglage de sa branche.
 
+**Passer à 0.19** : un cours dont l'état vit hors du code (des bases de données, par exemple) déclare `prepare` dans `formation.json`, la commande que `lab replay` joue dans chaque worktree avant les checks, et, au besoin, `replay` dans l'`index.mjs` d'un lab, les commandes propres à un état (voir le [guide](docs/ecrire-un-lab.md)). Les versions précédentes ignorent ces deux champs : le rejeu d'un tel cours y donne « passe sur start, attendu échoue ». Rien ne change pour les apprenants ni pour un cours qui ne les déclare pas.
+
 **0.10.1**, sans changement pour un cours : un serveur qui répond par une erreur n'est plus dit « injoignable » (`server-error`, code 1) ; Ctrl+C arrête Vitest et ses processus de travail ; la config de test du client ne s'invite plus dans lab check ; `componentTest` refuse `?` et `#` dans `file`.
 
 ## Commandes
